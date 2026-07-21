@@ -1,0 +1,47 @@
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+
+from app.agents.policy_agent import LocalGroundedGenerator, PolicyAgent
+from app.core.config import Settings
+from app.prompts.policy_prompt import POLICY_SYSTEM_PROMPT
+from app.rag.embeddings import HashingEmbeddings
+from app.rag.loader import MarkdownPolicyLoader
+from app.rag.retriever import SimilarityPolicyRetriever
+from app.rag.splitter import split_policy_documents
+from app.rag.vector_store import InMemoryVectorStore
+
+
+class OpenAIGroundedGenerator:
+    def __init__(self, settings: Settings) -> None:
+        self._model = ChatOpenAI(
+            model=settings.openai_model,
+            api_key=settings.openai_api_key,
+            temperature=0,
+        )
+        self._prompt = ChatPromptTemplate.from_messages(
+            [("system", POLICY_SYSTEM_PROMPT), ("human", "{question}")]
+        )
+
+    async def generate(self, question: str, contexts: list[str]) -> str:
+        messages = self._prompt.format_messages(context="\n\n".join(contexts), question=question)
+        response = await self._model.ainvoke(messages)
+        return str(response.content).strip()
+
+
+def build_policy_agent(settings: Settings) -> PolicyAgent:
+    loader = MarkdownPolicyLoader(settings.policy_path)
+    documents = split_policy_documents(loader.load())
+
+    if settings.llm_provider == "openai":
+        embeddings = OpenAIEmbeddings(
+            model=settings.embedding_model,
+            api_key=settings.openai_api_key,
+        )
+        generator = OpenAIGroundedGenerator(settings)
+    else:
+        embeddings = HashingEmbeddings()
+        generator = LocalGroundedGenerator()
+
+    store = InMemoryVectorStore(embeddings)
+    store.add_documents(documents)
+    return PolicyAgent(SimilarityPolicyRetriever(store), generator)
