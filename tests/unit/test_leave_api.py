@@ -1,0 +1,69 @@
+import httpx
+import pytest
+
+from app.models.leave import LeaveRequest
+from app.services.leave_api import HttpLeaveApiClient
+
+URL = "https://reqres.in/api/users"
+REQUEST = LeaveRequest(
+    employee_email="user@example.com",
+    leave_type="Annual",
+    start_date="2026-08-01",
+    end_date="2026-08-05",
+)
+
+
+async def submit_with_handler(handler: httpx.MockTransport) -> object:
+    async with httpx.AsyncClient(transport=handler) as http_client:
+        client = HttpLeaveApiClient(URL, timeout_seconds=1, client=http_client)
+        return await client.submit(REQUEST)
+
+
+async def test_successful_leave_submission_maps_response() -> None:
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            201,
+            json={"id": "123", "createdAt": "2026-07-21T13:42:12.000Z"},
+        )
+    )
+
+    result = await submit_with_handler(transport)
+
+    assert result.success is True
+    assert result.reference_id == "123"
+
+
+@pytest.mark.parametrize(
+    ("exception_type", "expected"),
+    [
+        (httpx.ReadTimeout, "timed out"),
+        (httpx.ConnectError, "unreachable"),
+    ],
+)
+async def test_leave_api_transport_failures(exception_type: type[Exception], expected: str) -> None:
+    def fail(request: httpx.Request) -> httpx.Response:
+        raise exception_type("failure", request=request)
+
+    result = await submit_with_handler(httpx.MockTransport(fail))
+
+    assert result.success is False
+    assert expected in result.error_message
+
+
+async def test_non_2xx_response_is_failure() -> None:
+    result = await submit_with_handler(
+        httpx.MockTransport(lambda request: httpx.Response(503, json={"error": "unavailable"}))
+    )
+
+    assert result.success is False
+    assert result.status_code == 503
+    assert "rejected" in result.error_message
+
+
+async def test_invalid_json_response_is_failure() -> None:
+    result = await submit_with_handler(
+        httpx.MockTransport(lambda request: httpx.Response(201, text="not-json"))
+    )
+
+    assert result.success is False
+    assert "invalid response" in result.error_message
