@@ -24,21 +24,29 @@ class HttpLeaveApiClient:
         url: str,
         timeout_seconds: float,
         client: httpx.AsyncClient | None = None,
+        api_key: str | None = None,
     ) -> None:
         self._url = url
         self._timeout = timeout_seconds
         self._client = client
+        self._api_key = api_key
 
     async def submit(self, request: LeaveRequest) -> LeaveApiResult:
+        headers = {"x-api-key": self._api_key} if self._api_key else None
         try:
             if self._client is None:
                 async with httpx.AsyncClient(timeout=self._timeout) as client:
-                    response = await client.post(self._url, json=request.api_payload())
+                    response = await client.post(
+                        self._url,
+                        json=request.api_payload(),
+                        headers=headers,
+                    )
             else:
                 response = await self._client.post(
                     self._url,
                     json=request.api_payload(),
                     timeout=self._timeout,
+                    headers=headers,
                 )
         except httpx.TimeoutException:
             logger.warning("Leave API timed out", extra={"outcome": "timeout"})

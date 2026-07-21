@@ -63,6 +63,16 @@ async def test_ambiguous_workflow_returns_useful_guidance() -> None:
     assert "leave request" in response.message
 
 
+async def test_unsupported_policy_question_returns_grounded_fallback() -> None:
+    service, _ = build_service()
+
+    response = await service.handle("unsupported-session", "What is the dress code policy?")
+
+    assert response.intent == Intent.POLICY
+    assert response.sources == []
+    assert "not available in the provided HR policies" in response.message
+
+
 async def test_multiturn_leave_workflow_persists_and_submits_after_confirmation() -> None:
     service, api = build_service()
 

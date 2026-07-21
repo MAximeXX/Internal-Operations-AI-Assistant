@@ -4,6 +4,11 @@ from app.main import create_app
 from tests.integration.test_conversation import build_service
 
 
+class FailingService:
+    async def handle(self, session_id: str, message: str) -> object:
+        raise RuntimeError("unexpected internal detail")
+
+
 def test_index_renders_chat_interface() -> None:
     service, _ = build_service()
     with TestClient(create_app(conversation_service=service)) as client:
@@ -39,3 +44,23 @@ def test_chat_endpoint_rejects_blank_input_with_friendly_error() -> None:
     assert response.json() == {
         "error": {"code": "validation_error", "message": "Please enter a valid message."}
     }
+
+
+def test_chat_endpoint_hides_unexpected_errors() -> None:
+    with TestClient(
+        create_app(conversation_service=FailingService()),
+        raise_server_exceptions=False,
+    ) as client:
+        response = client.post(
+            "/api/chat",
+            json={"session_id": "web-session", "message": "Help me"},
+        )
+
+    assert response.status_code == 500
+    assert response.json() == {
+        "error": {
+            "code": "internal_error",
+            "message": "Something went wrong. Please try again in a moment.",
+        }
+    }
+    assert "unexpected internal detail" not in response.text

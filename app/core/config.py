@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-4.1-mini"
     embedding_model: str = "text-embedding-3-small"
     leave_api_url: str = "https://reqres.in/api/users"
+    leave_api_key: str | None = Field(default=None, repr=False)
     request_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     policy_path: Path = Path("data/hr_policy.md")
     timezone: str = "Australia/Sydney"

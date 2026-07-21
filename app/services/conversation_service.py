@@ -147,6 +147,7 @@ def build_conversation_service(
     api_client = leave_api_client or HttpLeaveApiClient(
         settings.leave_api_url,
         settings.request_timeout_seconds,
+        api_key=settings.leave_api_key,
     )
     leave_agent = LeaveAgent(extractor, api_client, SystemClock(), settings.timezone)
     return ConversationService(

@@ -77,11 +77,18 @@ class IntentRouter:
         policy_terms = (
             "annual leave",
             "sick leave",
+            "vacation",
             "medical certificate",
             "remote work",
             "work remotely",
+            "work from home",
             "hr policy",
+            "policy",
             "entitlement",
+            "dress code",
+            "benefit",
+            "expense",
+            "overtime",
         )
         if any(term in normalized for term in policy_terms):
             return IntentDecision(intent=Intent.POLICY, reason="HR policy language")

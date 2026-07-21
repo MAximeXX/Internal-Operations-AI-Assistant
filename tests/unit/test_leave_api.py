@@ -13,21 +13,30 @@ REQUEST = LeaveRequest(
 )
 
 
-async def submit_with_handler(handler: httpx.MockTransport) -> object:
+async def submit_with_handler(handler: httpx.MockTransport, api_key: str | None = None) -> object:
     async with httpx.AsyncClient(transport=handler) as http_client:
-        client = HttpLeaveApiClient(URL, timeout_seconds=1, client=http_client)
+        client = HttpLeaveApiClient(
+            URL,
+            timeout_seconds=1,
+            client=http_client,
+            api_key=api_key,
+        )
         return await client.submit(REQUEST)
 
 
 async def test_successful_leave_submission_maps_response() -> None:
-    transport = httpx.MockTransport(
-        lambda request: httpx.Response(
+    def success(request: httpx.Request) -> httpx.Response:
+        assert request.headers["x-api-key"] == "test-key"
+        assert request.read().decode() == (
+            '{"email":"user@example.com","leave_type":"Annual",'
+            '"start_date":"2026-08-01","end_date":"2026-08-05"}'
+        )
+        return httpx.Response(
             201,
             json={"id": "123", "createdAt": "2026-07-21T13:42:12.000Z"},
         )
-    )
 
-    result = await submit_with_handler(transport)
+    result = await submit_with_handler(httpx.MockTransport(success), api_key="test-key")
 
     assert result.success is True
     assert result.reference_id == "123"
