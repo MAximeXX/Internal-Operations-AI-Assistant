@@ -18,8 +18,18 @@ function setActive(active) {
   requestActive = active;
   input.disabled = active;
   sendButton.disabled = active;
+  document.querySelectorAll(".confirmation-actions button").forEach((button) => {
+    button.disabled = active || button.dataset.consumed === "true";
+  });
   loading.hidden = !active;
   if (!active) input.focus();
+}
+
+function consumeConfirmationActions() {
+  document.querySelectorAll(".confirmation-actions button").forEach((button) => {
+    button.dataset.consumed = "true";
+    button.disabled = true;
+  });
 }
 
 function appendMessage(role, text, options = {}) {
@@ -80,6 +90,7 @@ async function sendMessage(message) {
   const text = message.trim();
   if (!text || requestActive) return;
 
+  consumeConfirmationActions();
   appendMessage("user", text);
   input.value = "";
   setActive(true);

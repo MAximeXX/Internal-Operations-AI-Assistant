@@ -11,7 +11,9 @@ The broad request describes two different risk profiles: read-only policy assist
 - Load `data/hr_policy.md` by section and split long sections into overlapping chunks.
 - Embed and index each chunk, then retrieve by cosine similarity.
 - Apply absolute and relative confidence thresholds.
-- Generate wording from retrieved context only and return section/source/excerpt evidence.
+- Post-filter retrieved chunks to the requested supplied-policy topic, validate that the remaining evidence is sufficient, then generate wording from that context only.
+- Require a structured `supported` decision and non-empty answer from provider-backed generation.
+- Return section/source/excerpt evidence only for supported answers.
 - Return a standard unavailable message for empty or unsupported evidence.
 - Return a retry-safe message when retrieval or generation fails.
 
@@ -59,6 +61,13 @@ The broad request describes two different risk profiles: read-only policy assist
 - `submitted_fingerprint: str | null`
 
 State is copied on store reads/writes. Per-session locks make a message turn atomic within the single application process.
+
+### `PolicyGeneration`
+
+- `message: str` — concise wording derived only from retrieved context
+- `supported: bool` — whether that context directly addresses the requested policy topic
+
+Local mode computes topic sufficiency deterministically before restating evidence. OpenAI mode requests the same typed result at temperature zero. Missing, empty, or malformed supported output is treated as a generation failure rather than displayed.
 
 ## API contracts
 
@@ -128,7 +137,9 @@ Validation errors use:
 | Intent model failure | Log and deterministic routing fallback |
 | Leave extraction model failure | Log and deterministic extraction fallback |
 | No relevant policy context | Policy unavailable fallback, no generated claim |
+| Retrieved leave text for an unsupported topic such as maternity | Topic-evidence check returns the unavailable fallback and suppresses irrelevant sources |
 | Retriever/generator failure | Retry-safe policy message |
+| Empty or malformed model generation | Retry-safe policy message, no partial model content |
 | Invalid email/date range | Targeted follow-up, no submission |
 | Confirmation replay | Existing submitted result message, no second POST |
 | Timeout/network failure | Retryable friendly leave-service message |
@@ -139,11 +150,11 @@ Validation errors use:
 ## Testing strategy
 
 - Router unit tests cover policy, leave, ambiguous, active workflow, and model-failure fallback.
-- RAG unit tests cover all supplied facts, unsupported and empty evidence, retriever failure, and generator failure.
-- Leave tests cover complete/partial extraction, multi-turn state, invalid email, date order, relative dates, confirmation, correction, cancellation, retry failure, and duplicates.
+- RAG unit tests cover all supplied facts, unsupported maternity leave, empty evidence, retriever failure, malformed output, and generator failure.
+- Leave tests cover complete/partial extraction, every missing field, multi-turn state, invalid email/date corrections, date order, relative dates, confirmation, correction, cancellation, retry failure, and duplicates.
 - `httpx.MockTransport` tests exact payload/key behavior, success, timeout, network, non-2xx, and invalid JSON.
 - LangGraph integration tests cover evidence, unsupported fallback, ambiguity, multi-turn persistence, and submission timing.
-- FastAPI tests cover health, rendered UI, request validation, policy response, and hidden internal errors.
+- FastAPI tests cover health, rendered UI controls, request validation, hidden internal errors, and the five required policy/leave workflow steps.
 - All clocks, remote model boundaries, retrievers, session stores, and API clients are injectable. No paid or live service is used by tests.
 
 ## Non-functional requirements

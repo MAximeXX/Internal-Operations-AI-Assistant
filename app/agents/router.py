@@ -64,7 +64,7 @@ class IntentRouter:
 
     @staticmethod
     def _fallback(message: str) -> IntentDecision:
-        normalized = " ".join(message.lower().split())
+        normalized = " ".join(re.sub(r"[-_]+", " ", message.lower()).split())
         leave_action_patterns = (
             r"\b(apply|applying|book|request|submit)\b.*\bleave\b",
             r"\b(i need|i want|i would like)\b.*\b(leave|time off)\b",
@@ -77,6 +77,8 @@ class IntentRouter:
         policy_terms = (
             "annual leave",
             "sick leave",
+            "maternity leave",
+            "parental leave",
             "vacation",
             "medical certificate",
             "remote work",

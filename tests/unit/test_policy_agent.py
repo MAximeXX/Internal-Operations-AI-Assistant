@@ -41,7 +41,7 @@ async def test_policy_answers_are_grounded(question: str, expected: str, section
     answer = await build_agent().answer(question)
 
     assert expected in answer.message
-    assert answer.sources[0].section == section
+    assert [source.section for source in answer.sources] == [section]
     assert answer.is_fallback is False
 
 
@@ -71,8 +71,13 @@ class EmptyRetriever:
 
 
 class FailingGenerator:
-    async def generate(self, question: str, contexts: list[str]) -> str:
+    async def generate(self, question: str, contexts: list[str]) -> object:
         raise RuntimeError("model unavailable")
+
+
+class MalformedGenerator:
+    async def generate(self, question: str, contexts: list[str]) -> object:
+        return {"supported": True, "message": ""}
 
 
 async def test_retriever_failure_returns_safe_error() -> None:
@@ -94,4 +99,21 @@ async def test_generator_failure_returns_safe_error() -> None:
     answer = await PolicyAgent(source_agent._retriever, FailingGenerator()).answer("annual leave")
 
     assert answer.message == POLICY_ERROR_ANSWER
+    assert answer.error is True
+
+
+async def test_unsupported_maternity_leave_uses_policy_fallback() -> None:
+    answer = await build_agent().answer("What is the maternity leave policy?")
+
+    assert answer.message == NO_POLICY_ANSWER
+    assert answer.sources == []
+    assert answer.is_fallback is True
+
+
+async def test_malformed_generator_output_returns_safe_error() -> None:
+    source_agent = build_agent()
+    answer = await PolicyAgent(source_agent._retriever, MalformedGenerator()).answer("annual leave")
+
+    assert answer.message == POLICY_ERROR_ANSWER
+    assert answer.sources == []
     assert answer.error is True

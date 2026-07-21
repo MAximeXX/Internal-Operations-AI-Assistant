@@ -5,7 +5,7 @@ A demonstrable FastAPI application that answers questions from a supplied HR pol
 ## Features
 
 - Policy-only RAG with Markdown loading, LangChain splitting, embeddings, cosine retrieval, confidence filtering, grounded wording, and visible supporting evidence
-- Safe fallback when a policy answer is unsupported, retrieval fails, or generation fails
+- Safe fallback when a policy answer is unsupported, retrieval fails, or generation is malformed
 - Structured OpenAI intent classification and leave extraction when configured, with deterministic local fallbacks
 - Multi-turn leave collection for employee email, leave type, start date, and end date
 - Email/date validation, Sydney-time relative-date normalization, corrections, and cancellation
@@ -70,7 +70,7 @@ Do not commit `.env`.
 | `REQUEST_TIMEOUT_SECONDS` | `10` | External request timeout |
 | `LOG_LEVEL` | `INFO` | Structured application log level |
 
-Local mode is a deliberate, documented development mode: it uses hashed lexical embeddings, deterministic routing/extraction, and evidence restatement. It does not fake external submission results. Set `LLM_PROVIDER=openai` to use structured model output; a missing key then fails configuration clearly.
+Local mode is a deliberate, documented development mode: it uses hashed lexical embeddings, deterministic routing/extraction, topic-evidence validation, and evidence restatement. It does not fake external submission results. Set `LLM_PROVIDER=openai` to use validated structured model output; a missing key then fails configuration clearly.
 
 ## Run the application
 
@@ -101,7 +101,7 @@ Tests inject fake clocks, model boundaries, retrievers, and HTTP transports. The
 - `How many days of annual leave do employees get?`
 - `When do I need a medical certificate for sick leave?`
 - `Can I work remotely?`
-- `What is the dress code policy?` — demonstrates the evidence-unavailable fallback
+- `What is the maternity leave policy?` — demonstrates the evidence-unavailable fallback even though other leave sections are retrievable
 
 Every supported answer includes an expandable policy excerpt in the UI.
 
@@ -130,6 +130,7 @@ The POST payload is:
 - Session and vector state are process-local. They are lost on restart and cannot coordinate multiple workers.
 - There is no authentication or authorization; the application is a controlled interview demo, not a production HR system.
 - Local extraction intentionally supports common English leave phrasing, ISO dates, and ordinary relative dates; unusual phrasing benefits from OpenAI mode.
+- Local policy evidence validation recognizes the supplied annual, sick, medical-certificate, and remote-work topics; broader corpora should replace this small deterministic vocabulary with provider-backed entailment or metadata filters.
 - The hosted ReqRes endpoint now requires a separately obtained API key not listed in the assignment PDF. Without it, the UI honestly shows the non-2xx failure.
 - OpenAI embeddings are built at startup in provider mode, so provider/network failure can prevent startup; local mode remains fully offline.
 - The in-memory hashing index is suitable for the three-section policy, not a large document estate.

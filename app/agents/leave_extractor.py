@@ -70,10 +70,14 @@ class LocalLeaveExtractor:
         if len(dates) >= 2:
             start_date, end_date = dates[0], dates[1]
         elif dates:
-            if "end" in lowered or "until" in lowered or re.search(r"\bto\s+", lowered):
+            explicit_end = re.search(r"\bend(?:ing)?(?:\s+date)?\b", lowered)
+            explicit_start = re.search(r"\bstart(?:ing)?(?:\s+date)?\b", lowered)
+            if explicit_end or "until" in lowered:
                 end_date = dates[0]
-            elif "start" in lowered or "from" in lowered:
+            elif explicit_start or "from" in lowered:
                 start_date = dates[0]
+            elif re.search(r"\bto\s+", lowered):
+                end_date = dates[0]
             elif existing.start_date is None:
                 start_date = dates[0]
             else:

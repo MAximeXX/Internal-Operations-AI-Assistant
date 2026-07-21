@@ -66,8 +66,10 @@ class LeaveAgent:
             state.leave_fields,
             self._clock.now(self._timezone),
         )
-        self._merge_extraction(state.leave_fields, extraction.model_dump(exclude_none=True))
-        self._validate(state)
+        extraction_errors = self._merge_extraction(
+            state.leave_fields, extraction.model_dump(exclude_none=True)
+        )
+        self._validate(state, extraction_errors)
 
         if state.validation_errors or state.missing_fields:
             state.submission_status = LeaveStatus.COLLECTING
@@ -143,7 +145,8 @@ class LeaveAgent:
             error=True,
         )
 
-    def _merge_extraction(self, fields: LeaveFields, values: dict[str, str]) -> None:
+    def _merge_extraction(self, fields: LeaveFields, values: dict[str, str]) -> dict[str, str]:
+        errors: dict[str, str] = {}
         if email := values.get("employee_email"):
             fields.employee_email = email
         if leave_type := values.get("leave_type"):
@@ -153,6 +156,12 @@ class LeaveAgent:
                 parsed = self._parse_date(raw_date)
                 if parsed:
                     setattr(fields, name, parsed)
+                else:
+                    setattr(fields, name, None)
+                    errors[name] = (
+                        f"Please provide a valid {FIELD_LABELS[name]} in YYYY-MM-DD format."
+                    )
+        return errors
 
     def _parse_date(self, value: str) -> date | None:
         relative_base = self._clock.now(self._timezone)
@@ -179,9 +188,11 @@ class LeaveAgent:
         return parsed.date() if parsed else None
 
     @staticmethod
-    def _validate(state: ConversationState) -> None:
+    def _validate(
+        state: ConversationState, extraction_errors: dict[str, str] | None = None
+    ) -> None:
         fields = state.leave_fields
-        errors: dict[str, str] = {}
+        errors = dict(extraction_errors or {})
         if fields.employee_email:
             try:
                 TypeAdapter(EmailStr).validate_python(fields.employee_email)
@@ -191,7 +202,9 @@ class LeaveAgent:
             errors["end_date"] = "End date cannot be earlier than start date."
 
         state.validation_errors = errors
-        state.missing_fields = [name for name in REQUIRED_FIELDS if getattr(fields, name) is None]
+        state.missing_fields = [
+            name for name in REQUIRED_FIELDS if getattr(fields, name) is None and name not in errors
+        ]
 
     @staticmethod
     def _follow_up(state: ConversationState) -> str:

@@ -3,6 +3,7 @@ from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
 from app.agents.policy_agent import LocalGroundedGenerator, PolicyAgent
 from app.core.config import Settings
+from app.models.policy import PolicyGeneration
 from app.prompts.policy_prompt import POLICY_SYSTEM_PROMPT
 from app.rag.embeddings import HashingEmbeddings
 from app.rag.loader import MarkdownPolicyLoader
@@ -13,19 +14,20 @@ from app.rag.vector_store import InMemoryVectorStore
 
 class OpenAIGroundedGenerator:
     def __init__(self, settings: Settings) -> None:
-        self._model = ChatOpenAI(
+        model = ChatOpenAI(
             model=settings.openai_model,
             api_key=settings.openai_api_key,
             temperature=0,
         )
+        self._model = model.with_structured_output(PolicyGeneration)
         self._prompt = ChatPromptTemplate.from_messages(
             [("system", POLICY_SYSTEM_PROMPT), ("human", "{question}")]
         )
 
-    async def generate(self, question: str, contexts: list[str]) -> str:
+    async def generate(self, question: str, contexts: list[str]) -> PolicyGeneration:
         messages = self._prompt.format_messages(context="\n\n".join(contexts), question=question)
         response = await self._model.ainvoke(messages)
-        return str(response.content).strip()
+        return PolicyGeneration.model_validate(response)
 
 
 def build_policy_agent(settings: Settings) -> PolicyAgent:

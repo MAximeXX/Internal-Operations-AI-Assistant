@@ -70,7 +70,8 @@ async def test_all_fields_produce_confirmation_without_api_call() -> None:
     [
         ("Annual leave from 2026-08-01 to 2026-08-05", "employee email"),
         ("Leave from 2026-08-01 to 2026-08-05 for user@example.com", "leave type"),
-        ("Apply for annual leave for user@example.com", "start date"),
+        ("Annual leave ending 2026-08-05 for user@example.com", "start date"),
+        ("Annual leave starting 2026-08-01 for user@example.com", "end date"),
     ],
 )
 async def test_missing_fields_trigger_targeted_follow_up(message: str, missing: str) -> None:
@@ -183,6 +184,39 @@ async def test_field_correction_before_confirmation() -> None:
 
     assert turn.confirmation_required is True
     assert "End date: 2026-08-07" in turn.message
+    assert api.calls == []
+
+
+async def test_start_date_correction_updates_start_not_end() -> None:
+    agent, api = build_agent()
+    state = ConversationState()
+    await agent.handle(
+        "Annual leave from 2026-08-01 to 2026-08-05 for user@example.com",
+        state,
+    )
+
+    turn = await agent.handle("Change the start date to 2026-08-02", state)
+
+    assert turn.confirmation_required is True
+    assert "Start date: 2026-08-02" in turn.message
+    assert "End date: 2026-08-05" in turn.message
+    assert api.calls == []
+
+
+async def test_invalid_date_correction_is_reported_instead_of_ignored() -> None:
+    agent, api = build_agent()
+    state = ConversationState()
+    await agent.handle(
+        "Annual leave from 2026-08-01 to 2026-08-05 for user@example.com",
+        state,
+    )
+
+    turn = await agent.handle("Change the end date to 2026-02-30", state)
+
+    assert turn.confirmation_required is False
+    assert "valid end date" in turn.message
+    assert state.leave_fields.end_date is None
+    assert state.submission_status == LeaveStatus.COLLECTING
     assert api.calls == []
 
 
