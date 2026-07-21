@@ -31,16 +31,16 @@ class FakeLeaveApi:
         )
 
 
-def build_service() -> tuple[ConversationService, FakeLeaveApi]:
+def build_service(api: FakeLeaveApi | None = None) -> tuple[ConversationService, FakeLeaveApi]:
     settings = Settings(app_env="test", policy_path=Path("data/hr_policy.md"))
-    api = FakeLeaveApi()
+    resolved_api = api or FakeLeaveApi()
     service = ConversationService(
         IntentRouter(),
         build_policy_agent(settings),
-        LeaveAgent(LocalLeaveExtractor(), api, FixedClock(), settings.timezone),
+        LeaveAgent(LocalLeaveExtractor(), resolved_api, FixedClock(), settings.timezone),
         InMemorySessionStore(),
     )
-    return service, api
+    return service, resolved_api
 
 
 async def test_policy_workflow_returns_source_evidence() -> None:
@@ -89,5 +89,45 @@ async def test_multiturn_leave_workflow_persists_and_submits_after_confirmation(
     duplicate = await service.handle("leave-session", "confirm")
 
     assert submitted.success is True
+    assert submitted.leave_status == LeaveStatus.SUBMITTED
     assert duplicate.success is True
     assert len(api.calls) == 1
+
+
+async def test_new_leave_request_starts_with_fresh_state_after_submission() -> None:
+    service, api = build_service()
+    await service.handle(
+        "restart-submitted",
+        "Annual leave from 2026-08-01 to 2026-08-05 for user@example.com",
+    )
+    await service.handle("restart-submitted", "confirm")
+
+    response = await service.handle(
+        "restart-submitted",
+        "Sick leave from 2026-09-01 to 2026-09-02 for other@example.com",
+    )
+
+    assert response.confirmation_required is True
+    assert "Employee email: other@example.com" in response.message
+    assert "Leave type: Sick" in response.message
+    assert len(api.calls) == 1
+
+
+async def test_new_leave_request_starts_with_fresh_state_after_cancellation() -> None:
+    service, api = build_service()
+    await service.handle(
+        "restart-cancelled",
+        "Annual leave from 2026-08-01 to 2026-08-05 for user@example.com",
+    )
+    cancelled = await service.handle("restart-cancelled", "cancel")
+
+    response = await service.handle(
+        "restart-cancelled",
+        "Sick leave from 2026-09-01 to 2026-09-02 for other@example.com",
+    )
+
+    assert cancelled.leave_status == LeaveStatus.CANCELLED
+    assert response.confirmation_required is True
+    assert "Employee email: other@example.com" in response.message
+    assert "Leave type: Sick" in response.message
+    assert api.calls == []

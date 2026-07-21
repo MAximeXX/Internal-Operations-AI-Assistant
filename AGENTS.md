@@ -1,50 +1,41 @@
-# Internal Operations AI Assistant — Agent Guide
+# Repository Agent Guide
 
-## Project purpose
+## Purpose
 
-Build a reliable, demonstrable internal operations assistant with two strictly separated workflows:
+Maintain a demonstrable Internal Operations AI Assistant with two guarded workflows: evidence-only HR Policy RAG and confirmation-gated leave automation. Favor a thin, reliable implementation and honest failure handling over speculative features.
 
-1. Answer HR policy questions only from the supplied policy document through retrieval-augmented generation.
-2. Collect, validate, confirm, and submit employee leave requests to the configured enterprise API.
+## Repository map
 
-The application is a four-hour interview assignment. Prefer a thin, working end-to-end path and honest failure handling over speculative features or premature abstractions.
+- `app/api/`: thin FastAPI routes only
+- `app/services/`: LangGraph conversation orchestration, clock, and external API boundary
+- `app/agents/`: intent routing, policy/leave behavior, extraction, and conversation state
+- `app/rag/`: policy loading, splitting, embeddings, vector storage, and retrieval
+- `app/models/`: Pydantic API/domain models
+- `app/core/`: central settings and logging
+- `app/prompts/`: centralized LLM instructions
+- `app/templates/`, `app/static/`: minimal browser chat
+- `data/hr_policy.md`: sole company-policy source
+- `tests/unit/`, `tests/integration/`: offline automated verification
+- `docs/`: [technical specification](docs/TECHNICAL_SPEC.md), [architecture](docs/ARCHITECTURE.md), [final validation](docs/FINAL_VALIDATION.md), [demo guide](docs/DEMO_GUIDE.md), and [Codex record](docs/AGENTIC_DEVELOPMENT.md)
 
-## Architecture rules
+## Architecture boundaries
 
-- Use one FastAPI service with Jinja2, vanilla JavaScript, and CSS.
-- Keep HTTP routes and templates thin. Put orchestration in `app/services/` and workflow logic in `app/agents/`.
-- Keep policy loading, splitting, embedding, vector storage, and retrieval independently testable under `app/rag/`.
-- Route policy questions and leave requests through an intent router with an optional structured LLM path and deterministic fallback.
-- Ground policy answers exclusively in retrieved `data/hr_policy.md` passages. If evidence is absent or confidence is insufficient, use the documented fallback; never infer company policy.
-- Model leave data with Pydantic. Keep state transitions explicit: `collecting`, `awaiting_confirmation`, `submitting`, `submitted`, `cancelled`, and `failed`.
-- Never submit leave before explicit confirmation. Make confirmation idempotent within a session.
-- Isolate the in-memory session store, clock, model provider, retriever, and leave API client behind replaceable interfaces or injected dependencies.
-- Use asynchronous I/O at external HTTP boundaries with bounded timeouts and user-safe error results.
-- Development mode may use deterministic local routing, extraction, embeddings, and grounded answer composition. It must be clearly identified and must never simulate a successful leave API call.
+- Keep HTTP and UI layers free of workflow business logic.
+- Route turns through the compiled LangGraph in `ConversationService`.
+- Keep `IntentRouter`, `PolicyAgent`, `LeaveAgent`, `SessionStore`, and `LeaveApiClient` distinct and injectable where useful.
+- Policy answers may use only retrieved `data/hr_policy.md` context. Insufficient evidence must produce the documented fallback, never an inferred policy.
+- Keep leave transitions explicit: `collecting`, `awaiting_confirmation`, `submitting`, `submitted`, `cancelled`, `failed`.
+- Never submit before explicit confirmation; confirmation replay must be idempotent within a session.
+- Local mode may deterministically route, extract, embed, retrieve, and restate evidence. It must never simulate external success.
 
 ## Coding conventions
 
-- Target Python 3.11+ and use typed function signatures.
-- Use Pydantic models for API contracts, configuration, workflow state, and core data.
-- Keep modules focused and functions small. Add abstractions when they improve boundary testing or provider replacement.
-- Use structured logging with request/session identifiers and state transitions. Do not log full employee email addresses, prompts that may contain secrets, API keys, authorization headers, or unnecessary personal data.
-- Return consistent, friendly errors at API boundaries. Do not expose tracebacks to users or silently swallow exceptions.
-- Avoid placeholders, fake production responses, TODO-only code, dead commented code, and broad exception handling without logging.
-- Format and lint with Ruff. Test with pytest and `pytest-asyncio`; tests must not make paid LLM calls or depend on the real leave API.
-
-## Repository layout
-
-- `app/api/`: FastAPI routes and dependency wiring
-- `app/agents/`: intent, policy, leave, and state-machine logic
-- `app/core/`: settings and logging
-- `app/models/`: Pydantic request, response, and domain models
-- `app/prompts/`: model instructions
-- `app/rag/`: document ingestion through retrieval
-- `app/services/`: conversation orchestration and external API clients
-- `app/templates/`, `app/static/`: server-rendered chat UI
-- `data/`: supplied, non-sensitive policy source documents
-- `tests/unit/`, `tests/integration/`: isolated logic and web/API behavior
-- `docs/`: architecture, technical specification, demo, and agentic-development record
+- Target Python 3.11+ with typed signatures and Pydantic at core data boundaries.
+- Use async I/O with bounded timeouts for external calls.
+- Log agent/state/outcome metadata, not full employee records, keys, authorization headers, or secret-bearing prompts.
+- Return friendly typed errors; do not expose tracebacks, provider bodies, silent failures, placeholders, or fake production responses.
+- Preserve working components and existing user changes. Add abstractions only when they improve testing or provider replacement.
+- Tests must not call paid LLMs or the live ReqRes service.
 
 ## Commands
 
@@ -54,36 +45,37 @@ Run from the repository root in PowerShell:
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
-python -m uvicorn app.main:app --reload
+python -m pip check
 python -m pytest
 python -m ruff check .
 python -m ruff format --check .
+python -m uvicorn app.main:app --reload
+Invoke-RestMethod http://127.0.0.1:8000/health
 ```
 
-Use `python -m ruff format .` only when formatting changes are intended.
+Use `python -m ruff format .` only when formatting changes are intended. Run focused tests while iterating and the complete suite before completion.
 
-## Required validation
+## Environment and secrets
 
-Before declaring a task complete:
+- Keep `.env` ignored. Commit placeholders only in `.env.example`.
+- Never place keys, tokens, personal data, private keys, credentials, or real employee records in code, tests, docs, logs, screenshots, commits, or frontend assets.
+- `LLM_PROVIDER=local` is the credential-free default. OpenAI mode requires `OPENAI_API_KEY`.
+- Live ReqRes success currently requires `REQRES_API_KEY`; add `x-api-key` only when configured.
+- Do not stage virtual environments, caches, coverage, generated indexes, logs, or IDE files.
 
-1. Run the most relevant focused tests while iterating.
-2. Run the complete `python -m pytest` suite after integration changes.
-3. Run `python -m ruff check .` and `python -m ruff format --check .`.
-4. Start the documented application command and verify `GET /health` when startup behavior changed.
-5. Review `git diff` and `git status`; ensure no generated indexes, caches, local environments, or unrelated files are included.
-6. Inspect staged changes for secrets and do not claim success without the command result.
+## Definition of done
 
-## Security and secrets
-
-- Never store secrets in source, fixtures, snapshots, logs, screenshots, documents, Git history, or frontend assets.
-- `.env` and provider credentials must remain ignored. Commit only placeholders in `.env.example`.
-- Treat employee emails and leave dates as personal information. Send them only to the configured leave API when the user explicitly confirms.
-- Keep production authorization, authentication, rate limiting, encryption, and retention requirements listed as limitations until implemented.
+1. Run relevant focused tests and the complete `python -m pytest` suite.
+2. Run Ruff lint and format checks.
+3. Start the documented command and probe `GET /health` for runtime changes.
+4. Execute affected policy/leave smoke flows; do not claim unexecuted behavior.
+5. Update README/specification/validation docs when contracts or behavior change.
+6. Review `git diff`, `git diff --check`, `git status`, staged files, and secret patterns.
+7. Report failed or skipped checks honestly.
 
 ## Git practices
 
-- Preserve existing user changes and never rewrite history without explicit approval.
-- Do not push or publish the repository unless explicitly requested.
-- Make focused, conventional commits after coherent, verified milestones (for example `chore:`, `feat:`, `test:`, `docs:`).
-- Before each commit, review the diff, run relevant tests, and confirm no secrets are staged.
-- Keep generated artifacts, `.env`, virtual environments, caches, coverage files, and local vector indexes out of Git.
+- Make focused conventional commits only after coherent verified milestones.
+- Stage only relevant files and inspect the staged diff before committing.
+- Never rewrite history or push unless explicitly requested.
+- Preserve an honest record of Codex work and human review; do not fabricate either.

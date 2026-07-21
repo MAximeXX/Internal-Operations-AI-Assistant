@@ -30,6 +30,12 @@ async def test_ambiguous_message_is_not_forced_to_an_agent() -> None:
     assert decision.intent == Intent.AMBIGUOUS
 
 
+async def test_empty_input_is_handled_safely_by_router() -> None:
+    decision = await IntentRouter().route("   ", ConversationState())
+
+    assert decision.intent == Intent.AMBIGUOUS
+
+
 async def test_classifier_failure_uses_deterministic_fallback() -> None:
     decision = await IntentRouter(FailingClassifier()).route(
         "I want to apply for sick leave", ConversationState()

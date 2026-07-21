@@ -17,6 +17,16 @@ class ConversationState(BaseModel):
     last_api_result: LeaveApiResult | None = None
     submitted_fingerprint: str | None = None
 
+    def start_new_leave_request(self) -> None:
+        """Clear terminal request data while preserving the conversation session."""
+        self.leave_fields = LeaveFields()
+        self.missing_fields = []
+        self.validation_errors = {}
+        self.awaiting_confirmation = False
+        self.submission_status = LeaveStatus.COLLECTING
+        self.last_api_result = None
+        self.submitted_fingerprint = None
+
 
 class SessionStore(Protocol):
     async def get(self, session_id: str) -> ConversationState: ...

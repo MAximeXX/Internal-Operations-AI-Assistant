@@ -1,12 +1,22 @@
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from tests.integration.test_conversation import build_service
+from app.models.leave import LeaveApiResult, LeaveRequest
+from tests.integration.test_conversation import FakeLeaveApi, build_service
 
 
 class FailingService:
     async def handle(self, session_id: str, message: str) -> object:
         raise RuntimeError("unexpected internal detail")
+
+
+class TimeoutLeaveApi(FakeLeaveApi):
+    async def submit(self, request: LeaveRequest) -> LeaveApiResult:
+        self.calls.append(request)
+        return LeaveApiResult(
+            success=False,
+            error_message="The leave service timed out. Please try again.",
+        )
 
 
 def test_index_renders_chat_interface() -> None:
@@ -60,6 +70,17 @@ def test_chat_endpoint_rejects_blank_input_with_friendly_error() -> None:
     }
 
 
+def test_chat_endpoint_rejects_malformed_body_with_structured_error() -> None:
+    service, _ = build_service()
+    with TestClient(create_app(conversation_service=service)) as client:
+        response = client.post("/api/chat", json={"message": "Help me"})
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": {"code": "validation_error", "message": "Please enter a valid message."}
+    }
+
+
 def test_chat_endpoint_hides_unexpected_errors() -> None:
     with TestClient(
         create_app(conversation_service=FailingService()),
@@ -80,7 +101,7 @@ def test_chat_endpoint_hides_unexpected_errors() -> None:
     assert "unexpected internal detail" not in response.text
 
 
-def test_required_policy_and_leave_flows_over_http() -> None:
+def test_final_demonstration_sequence_over_http() -> None:
     service, api = build_service()
     with TestClient(create_app(conversation_service=service)) as client:
         annual = client.post(
@@ -88,6 +109,15 @@ def test_required_policy_and_leave_flows_over_http() -> None:
             json={
                 "session_id": "manual-policy-annual",
                 "message": "How many annual-leave days do employees receive?",
+            },
+        )
+        sick = client.post(
+            "/api/chat",
+            json={
+                "session_id": "manual-policy-sick",
+                "message": (
+                    "Do I need a medical certificate if I take three consecutive sick days?"
+                ),
             },
         )
         maternity = client.post(
@@ -106,7 +136,14 @@ def test_required_policy_and_leave_flows_over_http() -> None:
         )
         completed_leave = client.post(
             "/api/chat",
-            json={"session_id": "manual-leave", "message": "user@example.com"},
+            json={"session_id": "manual-leave", "message": "eve.holt@reqres.in"},
+        )
+        corrected_leave = client.post(
+            "/api/chat",
+            json={
+                "session_id": "manual-leave",
+                "message": "Change the end date to 2026-08-06.",
+            },
         )
 
         assert api.calls == []
@@ -122,6 +159,11 @@ def test_required_policy_and_leave_flows_over_http() -> None:
     assert "12 days" not in annual.json()["message"]
     assert "remotely" not in annual.json()["message"]
 
+    assert sick.status_code == 200
+    assert "medical certificate is required" in sick.json()["message"]
+    assert "exceeds 2 consecutive days" in sick.json()["message"]
+    assert [source["section"] for source in sick.json()["sources"]] == ["Sick Leave"]
+
     assert maternity.status_code == 200
     assert "not available in the provided HR policies" in maternity.json()["message"]
     assert maternity.json()["sources"] == []
@@ -132,12 +174,41 @@ def test_required_policy_and_leave_flows_over_http() -> None:
 
     assert completed_leave.status_code == 200
     assert completed_leave.json()["confirmation_required"] is True
-    assert "Employee email: user@example.com" in completed_leave.json()["message"]
+    assert "Employee email: eve.holt@reqres.in" in completed_leave.json()["message"]
     assert "Leave type: Annual" in completed_leave.json()["message"]
     assert "Start date: 2026-08-01" in completed_leave.json()["message"]
     assert "End date: 2026-08-05" in completed_leave.json()["message"]
 
+    assert corrected_leave.status_code == 200
+    assert corrected_leave.json()["confirmation_required"] is True
+    assert "Employee email: eve.holt@reqres.in" in corrected_leave.json()["message"]
+    assert "End date: 2026-08-06" in corrected_leave.json()["message"]
+
     assert confirmed_leave.status_code == 200
     assert confirmed_leave.json()["success"] is True
     assert "submitted successfully" in confirmed_leave.json()["message"]
+    assert len(api.calls) == 1
+
+
+def test_leave_timeout_returns_friendly_http_response_and_failed_state() -> None:
+    api = TimeoutLeaveApi()
+    service, _ = build_service(api)
+    with TestClient(create_app(conversation_service=service)) as client:
+        ready = client.post(
+            "/api/chat",
+            json={
+                "session_id": "timeout-session",
+                "message": ("Annual leave from 2026-08-01 to 2026-08-05 for user@example.com"),
+            },
+        )
+        response = client.post(
+            "/api/chat",
+            json={"session_id": "timeout-session", "message": "confirm"},
+        )
+
+    assert ready.json()["confirmation_required"] is True
+    assert response.status_code == 200
+    assert response.json()["error"] is True
+    assert response.json()["leave_status"] == "failed"
+    assert response.json()["message"] == "The leave service timed out. Please try again."
     assert len(api.calls) == 1

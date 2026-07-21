@@ -1,74 +1,117 @@
 # Agentic Development Record
 
-## How Codex was used
+## How Codex was configured
 
-Codex acted as the senior application engineer for the implementation. It inspected the initial repository and Git state, extracted the supplied three-page assignment PDF, created repository instructions before application code, planned the four-hour scope, implemented focused milestones, ran tests/lint repeatedly, investigated failures, and created commits after verified increments.
+Codex worked as the primary engineering agent in the local repository. The user supplied assignment-specific Custom Instructions covering stack, architecture, RAG grounding, leave state, testing, documentation, security, and Git behavior. Codex created `AGENTS.md` before application code, then used that repository guide on later milestones.
 
-The repository initially contained only a 34-byte README and one initial commit. No existing application stack or user code needed preservation.
+No sub-agents were used for this work. Codex used local file inspection, Git, Python/Ruff/pytest/Uvicorn commands, the assignment PDF provided by the user, and official ReqRes documentation where current hosted behavior had to be verified.
 
-## Important task descriptions given to Codex
+## Role of instructions
 
-- Read the SCMP assignment and inspect the current repository.
-- Create or update `AGENTS.md` first.
-- Propose a four-hour implementation plan.
-- Use FastAPI, LangChain/LangGraph, a lightweight vector store, Pydantic, `httpx`, and pytest unless a better compatible stack already exists.
-- Build policy-only RAG, leave intent/extraction, multi-turn collection, confirmation-gated ReqRes integration, minimal web chat, tests, and setup documentation.
-- Work in small verified milestones and preserve clear Git history.
+- **User task prompts** defined outcomes, mandated smoke scenarios, and required honest verification.
+- **Custom Instructions** established the four-hour priority order, default stack, mandatory state model, documentation expectations, and security constraints.
+- **`AGENTS.md`** served as the persistent repository map: dependency boundaries, commands, definition of done, secret rules, and commit practice.
+- **Automated tool output** was treated as evidence. A feature was not reported as working solely from code inspection.
 
-Repository-level instructions additionally defined policy text, required state, test cases, documentation, observability, security, and final reporting expectations.
+## Representative prompts actually used
+
+The user provided three major task descriptions:
+
+1. Initial build: read the assignment/repository, create `AGENTS.md` first, propose a four-hour plan, then implement policy RAG, leave automation, web chat, tests, and setup documentation with the requested Python stack.
+2. Workflow hardening: validate RAG and leave automation end to end, add failure/edge coverage, inspect the UI, run quality checks, and create a focused commit.
+3. Delivery readiness: audit every mandatory requirement, execute the exact demonstration sequence, finish evaluator documentation, verify security/cleanup, and create one final commit without pushing.
+
+These are summaries of the actual prompts, not invented post-hoc prompts.
+
+## Major Codex-created or modified components
+
+- FastAPI application factory, routes, structured errors, Jinja2 template, JavaScript, and CSS
+- Compiled LangGraph `ConversationService` with policy/leave/ambiguous nodes
+- Intent router with structured OpenAI classification and deterministic fallback
+- Markdown loader, LangChain splitter, local/OpenAI embeddings, in-memory cosine vector store, retriever, confidence/topic gating, and grounded policy generator
+- Pydantic leave models, deterministic/structured extraction, explicit state machine, correction/cancellation, terminal reset, and confirmation fingerprint
+- Async injectable ReqRes client with optional `x-api-key` and complete boundary handling
+- Unit/integration tests, fixed clocks, fake model/retrieval/API implementations, and `httpx.MockTransport`
+- README, architecture/specification, demo, final validation, and this agentic-development record
 
 ## Decisions made with Codex assistance
 
-- Chose a single FastAPI/Jinja2 service to fit the four-hour constraint while keeping provider and persistence boundaries replaceable.
-- Used LangGraph as the real supervisor and LangChain primitives for documents, splitting, prompts, and OpenAI adapters.
-- Used a transparent in-memory cosine index rather than a heavier vector database for three policy sections.
-- Added deterministic local routing, extraction, embeddings, and evidence restatement so the demo and tests work without paid calls.
-- Kept structured OpenAI routing/extraction and provider embeddings/generation available through configuration.
-- Modeled leave transitions explicitly and serialized turns per session for confirmation safety.
-- Added a request fingerprint to protect sequential confirmation replay.
-- Injected clocks, retrievers, stores, model boundaries, and HTTP transports for reliable offline testing.
-- Kept external failure honest; no mock-success production fallback exists.
-- Added optional `x-api-key` support after a live diagnostic showed ReqRes now returns `401 missing_api_key`, a requirement absent from the PDF.
+- Use one FastAPI/Jinja2 service for demonstration simplicity while preserving logical agent boundaries.
+- Use LangGraph as real orchestration and LangChain primitives for ingestion/prompts/provider adapters.
+- Use a transparent in-memory cosine index for the three-section corpus rather than a heavier service.
+- Make local deterministic mode the default so RAG and leave collection are reproducible without paid calls.
+- Keep optional structured OpenAI routing/extraction/generation at temperature zero.
+- Treat unsupported-topic evidence separately from similarity so maternity leave cannot inherit annual-leave text.
+- Serialize turns per session and fingerprint submitted payloads to protect confirmation replay.
+- Inject the session store, clock, retriever/generator, extractor, API client, and HTTP transport for tests.
+- Report external failures honestly; no production mock-success fallback exists.
+- Support the current ReqRes `x-api-key` requirement through `REQRES_API_KEY` without changing the assignment payload.
 
-## Milestone history
+## Milestones and real Git commits
 
-| Commit | Purpose | Verification before/at milestone |
-|---|---|---|
-| `fc99b32` | Agent engineering guide created first | Diff and secret review |
-| `cd43e48` | FastAPI/config/tooling baseline | Health smoke test and Ruff |
-| `592b572` | Policy ingestion, retrieval, grounding | Policy fact/fallback/failure tests |
-| `70b3cf4` | Leave state, extraction, confirmation, API client | Leave, router, and HTTP boundary tests |
-| `09ab5e8` | LangGraph service and browser chat | Graph/web integration plus full suite |
-| Final documentation commit | Acceptance hardening and assignment docs | Full suite, Ruff, runtime health, Git/secret review |
+| Commit | Recorded milestone |
+|---|---|
+| `fc99b32` | `docs: add project agent engineering guide` |
+| `cd43e48` | `chore: initialize FastAPI application and tooling` |
+| `592b572` | `feat: implement grounded HR policy retrieval` |
+| `70b3cf4` | `feat: add confirmed leave automation workflow` |
+| `09ab5e8` | `feat: integrate LangGraph chat application` |
+| `2a1eb67` | `fix: harden routing and leave API boundaries` |
+| `6284541` | `docs: add architecture setup and demo guidance` |
+| `c4ad141` | `test: harden RAG and leave automation workflows` |
 
-## Tests and validation performed
+The delivery-readiness changes are intentionally collected into the final focused commit requested by the user; its result is visible in `git log` after completion.
 
-- Installed the project in editable development mode from `pyproject.toml`.
-- Ran focused pytest suites after the setup, RAG, leave/API, and integration milestones.
-- Ran the complete pytest suite after significant integration changes.
-- Ran `python -m ruff check .` and `python -m ruff format --check .`.
-- Exercised the FastAPI health endpoint through `TestClient`; final acceptance also starts the documented Uvicorn command.
-- Sent the assignment sample payload to the live ReqRes URL once as a diagnostic. It returned a real `401 missing_api_key`; no success was fabricated.
-- Reviewed staged diffs and scanned for common credential/private-key patterns before every Codex-created commit.
+## Tests and verification performed by Codex
 
-Exact final command outcomes are reported in the completion response and should be updated here only if later changes are made.
+Codex created or extended tests for:
 
-## Human review
+- policy/leave/ambiguous/empty routing and classifier failure
+- all supplied policy facts, unsupported maternity leave, empty/failed retrieval, failed/malformed generation, and prompt context
+- complete and partial leave extraction, invalid values, fixed-clock relative dates, multi-turn persistence, corrections, cancellation, terminal restart, submission state, and duplicate confirmation
+- ReqRes payload, key present/absent, timeout, network, non-2xx, invalid JSON, and missing response fields
+- LangGraph state persistence and FastAPI health, UI contract, input validation, hidden failures, exact happy path, and mocked timeout
 
-Human review has not yet been performed in this coding session. Before submission, the candidate should:
+Codex ran focused tests during each milestone, the complete pytest suite, Ruff lint/format checks, application startup/health probes, exact HTTP smoke scenarios, dependency validation in a clean virtual environment, Git diff/status checks, and repository secret scans. Actual final commands and outcomes are recorded in [Final validation](FINAL_VALIDATION.md), not inferred here.
 
-1. Run the demo sequence with their own permitted provider/API configuration.
-2. Inspect policy wording, the confirmation boundary, and every user-visible error.
-3. Review the complete diff and Git log.
-4. Confirm that no `.env`, credentials, employee data, or local artifacts are staged.
-5. Decide whether the repository is safe to publish publicly, then add the final repository URL.
+## Problems Codex discovered and corrected
 
-This status is recorded explicitly to avoid claiming review that did not occur.
+- Unsupported maternity wording could retrieve a similar leave section; topic/evidence checks were hardened.
+- Start-date correction and invalid corrected-date handling were fragile; matching and state clearing were fixed and tested.
+- A submitted/cancelled session retained old leave values when starting another request; terminal state now resets before new extraction.
+- ReqRes hosted behavior had changed relative to the PDF. Official documentation showed `x-api-key` is required, so optional key configuration and tests were added without changing the payload.
+- The shared global Python environment contained incompatible unrelated LangChain packages; the declared project dependencies were separately validated in a clean ignored `.venv`.
+- During an earlier configuration edit, a real-looking OpenAI credential was accidentally placed in `.env.example`. Codex detected it during diff/secret review, restored the placeholder before commit, warned that the credential should be rotated, and repeated repository/history scans. The credential value is intentionally not reproduced here.
 
-## Limitations discovered
+## Human review and approval
 
-- Shared global Python packages caused slow first imports through unrelated TensorFlow packages; a clean `.venv` avoids that environment contamination.
-- ReqRes changed its hosted authentication behavior relative to the assignment PDF and requires a free API key for live success.
-- Process-local session state and idempotency do not protect multiple workers or restarts.
-- Deterministic local extraction is intentionally narrower than model-backed natural-language extraction.
-- The app needs identity, authorization, retention, audit, and monitoring design before handling real employee leave data.
+The developer supplied the requirements, followed with a hardening prompt, and then requested this delivery-readiness audit. That steering changed testing and documentation priorities. No comprehensive final human acceptance run has been observed in this Codex session, so this document does not claim one.
+
+Before submission, the candidate should personally:
+
+1. Review the policy wording, source excerpts, confirmation boundary, and every visible error.
+2. Run the presentation from [Demo guide](DEMO_GUIDE.md) using permitted credentials or the clearly labeled mock path.
+3. Inspect `git diff`, `git log`, and the final commit.
+4. Confirm the previously exposed credential has been revoked/rotated outside the repository.
+5. Decide whether and where the repository may be published.
+
+## AI implementation, automation, and human judgment
+
+Codex produced substantial implementation and documentation, while automated checks tested deterministic contracts and failure boundaries. Automation cannot judge whether policy wording is organizationally approved, whether the demo narration is persuasive, whether external credentials may be used, or whether privacy controls meet a real employer's obligations. Those remain human responsibilities.
+
+## Remaining limitations
+
+- Process-local sessions/idempotency do not survive restart or coordinate workers.
+- Local natural-language extraction is intentionally narrower than provider-backed extraction.
+- Hosted OpenAI/ReqRes success cannot be verified without owner-supplied credentials.
+- No authentication, authorization, durable audit, retention, encryption, or production monitoring exists.
+- Browser behavior is not exercised by a real-browser automation framework.
+
+## Lessons learned
+
+- Agentic speed is most useful when every milestone has executable acceptance criteria.
+- Deterministic local providers make AI workflows reviewable and reproducible, not merely cheaper.
+- Explicit state transitions and injected boundaries turn confirmation safety into testable behavior.
+- Current third-party documentation must be checked even when an assignment specifies a stable-looking mock endpoint.
+- Diff and secret review are necessary after every configuration change; passing tests cannot detect credential leakage.
+- An honest record of unverified live behavior and pending human review is more valuable than a polished but unsupported completion claim.

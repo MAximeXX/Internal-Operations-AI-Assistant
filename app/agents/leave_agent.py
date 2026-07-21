@@ -43,22 +43,25 @@ class LeaveAgent:
         normalized = " ".join(message.lower().strip().split())
         state.current_intent = Intent.LEAVE
 
+        if normalized in CONFIRMATIONS:
+            return await self._confirm(state)
+
         if normalized in CANCELLATIONS:
+            if state.submission_status == LeaveStatus.SUBMITTED:
+                return LeaveTurn(
+                    message="That leave request was already submitted and cannot be cancelled.",
+                    submitted=True,
+                )
             state.submission_status = LeaveStatus.CANCELLED
             state.awaiting_confirmation = False
             logger.info("Leave request cancelled", extra={"agent": "leave", "state": "cancelled"})
             return LeaveTurn(message="Your leave request has been cancelled.", cancelled=True)
 
-        if normalized in CONFIRMATIONS:
-            return await self._confirm(state)
-
-        if state.submission_status == LeaveStatus.SUBMITTED:
-            return LeaveTurn(
-                message=(
-                    "That leave request has already been submitted. "
-                    "Start a new request to apply again."
-                ),
-                submitted=True,
+        if state.submission_status in {LeaveStatus.SUBMITTED, LeaveStatus.CANCELLED}:
+            state.start_new_leave_request()
+            logger.info(
+                "Started new leave request after terminal state",
+                extra={"agent": "leave", "state": "collecting"},
             )
 
         extraction = await self._extractor.extract(
@@ -226,7 +229,7 @@ class LeaveAgent:
             f"Leave type: {fields.leave_type}\n"
             f"Start date: {fields.start_date.isoformat()}\n"
             f"End date: {fields.end_date.isoformat()}\n\n"
-            "Reply “confirm” to submit or describe any changes."
+            'Reply "confirm" to submit or describe any changes.'
         )
 
     @staticmethod

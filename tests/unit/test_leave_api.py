@@ -42,6 +42,19 @@ async def test_successful_leave_submission_maps_response() -> None:
     assert result.reference_id == "123"
 
 
+async def test_api_key_header_is_omitted_when_not_configured() -> None:
+    def success(request: httpx.Request) -> httpx.Response:
+        assert "x-api-key" not in request.headers
+        return httpx.Response(
+            201,
+            json={"id": "123", "createdAt": "2026-07-21T13:42:12.000Z"},
+        )
+
+    result = await submit_with_handler(httpx.MockTransport(success))
+
+    assert result.success is True
+
+
 @pytest.mark.parametrize(
     ("exception_type", "expected"),
     [
@@ -72,6 +85,22 @@ async def test_non_2xx_response_is_failure() -> None:
 async def test_invalid_json_response_is_failure() -> None:
     result = await submit_with_handler(
         httpx.MockTransport(lambda request: httpx.Response(201, text="not-json"))
+    )
+
+    assert result.success is False
+    assert "invalid response" in result.error_message
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"createdAt": "2026-07-21T13:42:12.000Z"},
+        {"id": "123"},
+    ],
+)
+async def test_missing_expected_response_fields_are_failure(payload: dict[str, str]) -> None:
+    result = await submit_with_handler(
+        httpx.MockTransport(lambda request: httpx.Response(201, json=payload))
     )
 
     assert result.success is False

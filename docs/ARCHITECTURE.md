@@ -1,78 +1,132 @@
 # Architecture
 
-## System context
+## Runtime topology
 
 ```mermaid
 flowchart LR
-    Browser[Browser chat UI] -->|GET /, POST /api/chat| FastAPI[FastAPI service]
-    FastAPI --> Supervisor[LangGraph router / supervisor]
-    Supervisor -->|policy| PolicyAgent[HR Policy RAG Agent]
-    Supervisor -->|leave| LeaveAgent[Leave Automation Agent]
-    Supervisor -->|ambiguous| Clarify[Safe clarification]
-    PolicyAgent --> Retriever[Confidence-aware retriever]
-    Retriever --> VectorStore[(In-memory vector store)]
-    VectorStore --> Policy[(data/hr_policy.md)]
-    LeaveAgent <--> SessionStore[(Session store interface)]
-    LeaveAgent -->|explicit confirmation only| LeaveAPI[ReqRes leave API]
+    Browser[Browser: Jinja2 + JS/CSS] -->|GET /, POST /api/chat| Web[FastAPI web layer]
+    Web --> Service[ConversationService]
+    Service <--> Store[(SessionStore interface\nIn-memory implementation)]
+    Service --> Graph[Compiled LangGraph supervisor]
+    Graph --> Router[IntentRouter]
+    Router -->|policy| Policy[HR Policy RAG Agent]
+    Router -->|leave| Leave[Leave Automation Agent]
+    Router -->|ambiguous| Clarify[Safe clarification]
+    Policy --> Retriever[PolicyRetriever]
+    Retriever --> Vector[(In-memory vector store)]
+    Vector --> Corpus[(data/hr_policy.md)]
+    Policy --> Generator[Local or OpenAI grounded generator]
+    Leave --> Clock[Clock + validation]
+    Leave -->|explicit confirmation only| Client[HttpLeaveApiClient]
+    Client -->|POST /api/users| ReqRes[ReqRes]
 ```
 
-One service is appropriate for the assignment: it keeps deployment and demonstration simple while preserving replaceable boundaries for provider calls, storage, retrieval, and external submission.
+This diagram reflects the code: FastAPI does not call agents directly; `ConversationService` owns the compiled graph, session load/save, and per-session lock. `IntentRouter` is a graph node dependency, and the two agents have separate data/tool boundaries.
 
-## Request flow
+## Why this architecture fits
 
-1. FastAPI validates `session_id` and `message`.
-2. A per-session lock serializes turns and prevents concurrent confirmations from racing.
-3. `ConversationService` loads `ConversationState` and invokes a compiled LangGraph.
-4. `IntentRouter` uses structured OpenAI output when configured. If the call fails or local mode is selected, deterministic routing is used.
-5. The graph dispatches to the policy, leave, or clarification node.
-6. The service saves the resulting state and returns one typed `ChatResponse`.
+The assignment combines read-only retrieval with a state-changing workflow. A single deployable service keeps the four-hour implementation and laptop demo simple, while logical separation prevents policy retrieval from triggering leave submission and keeps remote/provider dependencies mockable. LangGraph provides real orchestration without introducing microservices.
+
+## Dependency direction
+
+```text
+FastAPI routes/templates
+        -> ConversationService / LangGraph
+             -> IntentRouter, PolicyAgent, LeaveAgent
+                  -> typed models and protocols
+                  -> RAG infrastructure or LeaveApiClient
+Core settings/logging are consumed at construction time.
+```
+
+Domain agents do not import FastAPI, templates, or browser code. Routes depend on the conversation-service contract, RAG modules do not import HTTP routes, and the external client accepts a validated `LeaveRequest` rather than an untyped route dictionary.
+
+## Main interfaces
+
+- `IntentClassifier`: optional structured model routing
+- `PolicyRetriever`: returns scored policy documents
+- `GroundedGenerator`: converts retrieved context to typed policy output
+- `LeaveExtractor`: returns typed partial fields
+- `SessionStore`: get/save/clear conversation state
+- `Clock`: supplies timezone-aware current time for relative dates
+- `LeaveApiClient`: submits one validated request and returns `LeaveApiResult`
+
+Local and test implementations are selected by construction/dependency injection, not by conditionals inside routes.
+
+## Request lifecycle
+
+1. FastAPI validates `ChatRequest` and supplies a request identifier.
+2. `ConversationService` locks the `session_id` and deep-copies state from `SessionStore`.
+3. The compiled LangGraph runs its route node.
+4. `IntentRouter` preserves active leave context, otherwise uses configured structured classification with a deterministic fallback.
+5. The graph invokes policy, leave, or ambiguous response logic.
+6. The service saves state and returns a typed `ChatResponse`.
+7. Browser JavaScript appends the assistant result, evidence, controls, or error and re-enables input.
 
 ## Policy RAG path
 
 ```mermaid
 flowchart LR
-    Markdown[MarkdownPolicyLoader] --> Documents[Section documents]
-    Documents --> Splitter[LangChain recursive splitter]
-    Splitter --> Embeddings[Local hashing or OpenAI embeddings]
-    Embeddings --> Index[Cosine vector index]
-    Question --> QueryEmbedding[Query embedding]
-    QueryEmbedding --> Index
-    Index --> Confidence[Absolute + relative score filter]
-    Confidence -->|evidence found| Generator[Grounded generator]
-    Confidence -->|no evidence| Fallback[Not available fallback]
-    Generator --> Answer[Answer + source excerpts]
+    File[Configured Markdown policy] --> Load[Section-aware loader]
+    Load --> Split[LangChain recursive splitter]
+    Split --> Embed[Local hashing or OpenAI embeddings]
+    Embed --> Index[Normalized cosine index]
+    Question --> QEmbed[Query embedding]
+    QEmbed --> Search[Similarity search]
+    Index --> Search
+    Search --> Gate[Score + topic + evidence gate]
+    Gate -->|insufficient| Fallback[Policy unavailable]
+    Gate -->|supported context| Generate[Context-grounded generator]
+    Generate --> Output[Answer + source evidence]
 ```
 
-The generator sees only retrieved passages. Local mode restates evidence directly. OpenAI mode uses a system prompt that prohibits inference and invention. Evidence is returned separately from generated wording.
+The generator receives only retained passages. Local mode restates evidence. OpenAI mode uses a context-only system prompt, structured output, and temperature zero. Unsupported topics return no source evidence even if a lexically similar chunk was initially retrieved.
 
-## Leave state machine
+## Leave state and storage
 
 ```mermaid
 stateDiagram-v2
     [*] --> collecting
-    collecting --> collecting: missing or invalid fields
-    collecting --> awaiting_confirmation: all fields valid
-    awaiting_confirmation --> collecting: correction creates missing/invalid data
-    awaiting_confirmation --> awaiting_confirmation: valid correction / no confirmation
+    collecting --> collecting: missing/invalid
+    collecting --> awaiting_confirmation: complete and valid
+    awaiting_confirmation --> collecting: invalid correction
+    awaiting_confirmation --> awaiting_confirmation: valid correction
     awaiting_confirmation --> cancelled: cancel
-    awaiting_confirmation --> submitting: explicit confirm
-    submitting --> submitted: 2xx valid response
-    submitting --> failed: timeout / network / non-2xx / invalid response
-    failed --> submitting: explicit retry confirmation
-    submitted --> submitted: duplicate confirmation ignored
+    awaiting_confirmation --> submitting: confirm
+    submitting --> submitted: valid 2xx response
+    submitting --> failed: external failure
+    failed --> submitting: confirm retry
+    failed --> cancelled: cancel
+    submitted --> submitted: replayed confirm
+    submitted --> collecting: new request reset
+    cancelled --> collecting: new request reset
 ```
 
-The state contains current intent, collected fields, missing fields, validation errors, confirmation flag, submission status, last API result, and a submitted-request fingerprint.
+State includes current intent, collected fields, missing fields, validation errors, confirmation flag, status, last API result, and a submitted fingerprint. The current in-memory store is isolated behind `SessionStore`; per-session locks prevent concurrent confirmations from racing only within the current process.
 
-## Replaceable boundaries
+## Configuration flow
 
-- `SessionStore`: in-memory now, Redis/database later
-- `LeaveApiClient`: async ReqRes client now, enterprise middleware later
-- `Clock`: system Sydney clock in production, fixed clock in tests
-- `LeaveExtractor` and `IntentClassifier`: OpenAI structured output with deterministic fallback
-- LangChain `Embeddings`: deterministic local provider or OpenAI
-- `PolicyRetriever`: in-memory cosine index now, FAISS/pgvector later
+`pydantic-settings` reads defaults plus ignored local `.env` values into `Settings`. `create_app` constructs `ConversationService`, which constructs provider adapters and the policy index once during application startup. The settings object controls provider selection, models, policy path, timezone, leave URL, timeout, log level, and optional ReqRes key.
 
-## Trust boundaries
+`REQRES_API_KEY` is the preferred environment name; `LEAVE_API_KEY` is retained as a compatibility alias. Secret fields are excluded from settings repr output.
 
-The browser-to-service and service-to-ReqRes boundaries accept untrusted input and remote failures. Pydantic validation, output models, bounded timeouts, friendly errors, explicit confirmation, and secret-safe logs guard those boundaries. Authentication is intentionally outside this assignment and must be added before real employee use.
+## Error boundaries
+
+- **Browser/FastAPI:** Pydantic validation and consistent 422/500 response envelopes
+- **Classifier/extractor:** logged model failure followed by deterministic fallback
+- **Retriever/generator:** evidence fallback or friendly RAG error; no ungrounded partial output
+- **Leave validation:** targeted correction message; submission remains unreachable
+- **ReqRes:** timeout, network, non-2xx, invalid JSON, and missing fields become typed failure results
+- **Session concurrency:** per-session lock and copied state protect an atomic turn
+
+Logs record request/session, selected agent, state transition, retrieval count, or remote outcome without credentials or complete employee records.
+
+## Production evolution
+
+- Replace `InMemorySessionStore` with Redis or a database plus distributed locks.
+- Persist idempotency keys and audit records across restarts.
+- Add authentication, authorization, manager approval, CSRF/rate limits, encryption, and retention controls.
+- Move corpus ingestion to a versioned pipeline and use FAISS/pgvector/managed vector search.
+- Introduce enterprise API credentials through a secret manager and approved middleware.
+- Add circuit breakers, retry policy, metrics, tracing, readiness probes, browser automation, and CI/CD.
+
+Those changes preserve the present dependency direction and agent contracts rather than requiring a redesign of routes or user flows.

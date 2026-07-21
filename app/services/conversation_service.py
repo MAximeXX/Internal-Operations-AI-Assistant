@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 AMBIGUOUS_MESSAGE = (
     "I can help with HR policy questions or submit a leave request. "
-    "Try asking “How many annual leave days do I get?” or say “I want to apply for leave.”"
+    'Try asking "How many annual leave days do I get?" or say "I want to apply for leave."'
 )
 
 

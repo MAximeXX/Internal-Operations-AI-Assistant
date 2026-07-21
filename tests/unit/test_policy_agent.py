@@ -9,6 +9,7 @@ from app.agents.policy_agent import (
     PolicyAgent,
 )
 from app.rag.embeddings import HashingEmbeddings
+from app.rag.factory import build_policy_messages
 from app.rag.loader import MarkdownPolicyLoader
 from app.rag.retriever import SimilarityPolicyRetriever
 from app.rag.splitter import split_policy_documents
@@ -117,3 +118,13 @@ async def test_malformed_generator_output_returns_safe_error() -> None:
     assert answer.message == POLICY_ERROR_ANSWER
     assert answer.sources == []
     assert answer.error is True
+
+
+def test_policy_prompt_contains_retrieved_context_and_question() -> None:
+    evidence = "Unique retrieved evidence: employees receive 15 days."
+    question = "What is the annual leave entitlement?"
+
+    messages = build_policy_messages(question, [evidence])
+
+    assert evidence in messages[0].content
+    assert question == messages[1].content

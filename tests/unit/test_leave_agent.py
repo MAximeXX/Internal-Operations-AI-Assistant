@@ -110,6 +110,17 @@ async def test_invalid_email_is_reported() -> None:
     assert "valid employee email" in turn.message
 
 
+async def test_invalid_date_is_reported() -> None:
+    agent, _ = build_agent()
+
+    turn = await agent.handle(
+        "Annual leave from 2026-02-30 to 2026-03-02 for user@example.com",
+        ConversationState(),
+    )
+
+    assert "valid start date" in turn.message
+
+
 async def test_end_date_before_start_date_is_reported() -> None:
     agent, _ = build_agent()
 
@@ -238,3 +249,45 @@ async def test_api_failure_is_exposed_and_retryable() -> None:
     assert turn.error is True
     assert "timed out" in turn.message
     assert state.submission_status == LeaveStatus.FAILED
+
+
+async def test_new_request_can_begin_after_successful_submission() -> None:
+    agent, api = build_agent()
+    state = ConversationState()
+    await agent.handle(
+        "Annual leave from 2026-08-01 to 2026-08-05 for user@example.com",
+        state,
+    )
+    await agent.handle("confirm", state)
+
+    turn = await agent.handle(
+        "Sick leave from 2026-09-01 to 2026-09-02 for other@example.com",
+        state,
+    )
+
+    assert turn.confirmation_required is True
+    assert "Employee email: other@example.com" in turn.message
+    assert "Leave type: Sick" in turn.message
+    assert state.submission_status == LeaveStatus.AWAITING_CONFIRMATION
+    assert len(api.calls) == 1
+
+
+async def test_new_request_can_begin_after_cancellation_without_stale_fields() -> None:
+    agent, api = build_agent()
+    state = ConversationState()
+    await agent.handle(
+        "Annual leave from 2026-08-01 to 2026-08-05 for user@example.com",
+        state,
+    )
+    await agent.handle("cancel", state)
+
+    turn = await agent.handle(
+        "Sick leave from 2026-09-01 to 2026-09-02 for other@example.com",
+        state,
+    )
+
+    assert turn.confirmation_required is True
+    assert "Employee email: other@example.com" in turn.message
+    assert "Leave type: Sick" in turn.message
+    assert state.submission_status == LeaveStatus.AWAITING_CONFIRMATION
+    assert api.calls == []

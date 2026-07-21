@@ -1,82 +1,220 @@
 # Technical Specification
 
-## Business requirement translation
+## Business objectives
 
-The broad request describes two different risk profiles: read-only policy assistance and a state-changing leave submission. They are implemented as separate agents behind a supervisor so retrieval failures cannot trigger automation and leave phrasing cannot be answered as invented policy.
+The application gives employees one conversational entry point for two different jobs:
+
+1. Obtain a trustworthy answer from the supplied HR policy.
+2. prepare and submit a validated leave request without an accidental external action.
+
+Policy assistance is read-only but vulnerable to hallucination. Leave automation changes external state and handles personal information. The implementation therefore uses separate agents behind a supervisor, evidence gating for policy answers, and an explicit confirmation boundary for submission.
 
 ## Functional requirements
 
-### Policy Q&A
+### HR Policy RAG
 
-- Load `data/hr_policy.md` by section and split long sections into overlapping chunks.
-- Embed and index each chunk, then retrieve by cosine similarity.
-- Apply absolute and relative confidence thresholds.
-- Post-filter retrieved chunks to the requested supplied-policy topic, validate that the remaining evidence is sufficient, then generate wording from that context only.
-- Require a structured `supported` decision and non-empty answer from provider-backed generation.
-- Return section/source/excerpt evidence only for supported answers.
-- Return a standard unavailable message for empty or unsupported evidence.
-- Return a retry-safe message when retrieval or generation fails.
+- Load `data/hr_policy.md` as the only company-policy authority.
+- Split the Markdown into section-aware, overlapping chunks.
+- Generate local hashing embeddings or configured OpenAI embeddings.
+- Store vectors and metadata in a lightweight in-memory cosine index.
+- Embed every question and retrieve the most similar chunks.
+- Apply score, relative-confidence, topic, and evidence-sufficiency checks.
+- Generate wording only from retained chunks and return source evidence.
+- Return the standard unavailable message for unsupported questions.
+- Return a friendly retry-safe message for retrieval/generation failures or malformed output.
+
+The supplied corpus contains exactly these supported facts:
+
+- Annual leave: 15 days per calendar year.
+- Sick leave: 12 paid days per year.
+- A medical certificate is required when sick leave exceeds 2 consecutive days.
+- Remote work: up to 2 days per week with prior manager approval.
 
 ### Leave automation
 
-- Detect application intent independently from policy-entitlement questions.
-- Extract `employee_email`, `leave_type`, `start_date`, and `end_date` across turns.
-- Validate email, normalize dates to ISO `YYYY-MM-DD`, and reject reverse ranges.
-- Interpret relative dates against an injected clock in `Australia/Sydney`.
-- Ask only for missing or invalid fields and preserve valid prior values.
-- Display every normalized field before submission.
-- Require an explicit confirmation token; accept correction or cancellation first.
-- Submit at most once for a confirmed request fingerprint.
-- Return clear success or external failure information.
+- Detect application intent separately from policy questions.
+- Collect `employee_email`, `leave_type`, `start_date`, and `end_date` in one or several turns.
+- Preserve valid values, ask only for missing/invalid fields, and allow corrections.
+- Validate email syntax, ISO-normalize dates, and reject reversed date ranges.
+- Resolve relative dates using an injected clock and `Australia/Sydney` by default.
+- Display all four normalized fields before any external call.
+- Accept explicit confirmation or cancellation.
+- Submit exactly once per confirmed request fingerprint.
+- Enter a clear terminal success/failure state and allow a fresh request after completion or cancellation.
+
+### Web application
+
+- Accept natural-language chat messages and retain visible browser history.
+- Distinguish user/assistant messages and show retrieved policy evidence.
+- Display loading while requests are active and disable input/actions to prevent replay.
+- Render explicit confirm/cancel controls and friendly success/error feedback.
+- Validate malformed or blank API input without crashing.
+
+## Non-functional requirements
+
+- **Reliability:** typed boundaries, bounded timeouts, explicit transitions, per-session locks, no fake success.
+- **Grounding:** policy claims require retrieved evidence from the supplied file.
+- **Security:** secret-safe settings/logging and confirmation before personal-data transmission.
+- **Maintainability:** focused modules and replaceable provider, retriever, state, clock, and API interfaces.
+- **Testability:** deterministic local mode and injected fakes; no paid/live service in automation.
+- **Usability:** concise follow-ups, normalized confirmation data, responsive laptop layout.
+- **Observability:** request/session/agent/state/outcome metadata without sensitive record contents.
+
+## User interaction flows
+
+### Policy question
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant C as ConversationService
+    participant R as IntentRouter
+    participant P as PolicyAgent
+    participant V as Retriever/vector store
+    U->>C: Policy question
+    C->>R: Route turn
+    R-->>C: policy
+    C->>P: Answer question
+    P->>V: Retrieve supplied-policy chunks
+    V-->>P: Scored context
+    alt sufficient evidence
+        P-->>C: Grounded answer + sources
+    else unsupported or empty evidence
+        P-->>C: Policy unavailable fallback
+    end
+    C-->>U: Typed chat response
+```
+
+### Leave request
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant C as ConversationService
+    participant L as LeaveAgent
+    participant A as LeaveApiClient
+    U->>C: Initial/continued leave details
+    C->>L: Current state + message
+    L-->>U: Missing-field question or full summary
+    Note over L,A: No external call yet
+    U->>C: Correction, cancel, or confirm
+    alt correction
+        C->>L: Merge and revalidate
+        L-->>U: Revised summary
+    else cancel
+        C->>L: Transition to cancelled
+        L-->>U: Cancellation message
+    else explicit confirm
+        C->>L: Confirm
+        L->>A: POST validated payload once
+        A-->>L: Structured success/failure
+        L-->>U: Friendly result
+    end
+```
 
 ## Agent responsibilities
 
-| Component | Responsibility | Must not do |
+| Component | Responsibility | Prohibited responsibility |
 |---|---|---|
-| Intent router / supervisor | Select policy, leave, or ambiguous path; preserve an active leave workflow | Answer policy or submit leave |
-| Policy RAG agent | Retrieve evidence, invoke grounded generator, return sources/fallback | Use general model knowledge as policy |
-| Leave agent | Merge fields, validate, transition state, confirm, call submission tool | Submit without explicit confirmation |
-| Conversation service | Run LangGraph, serialize sessions, load/save state, map typed responses | Contain HTTP or presentation logic |
+| `IntentRouter` | Select policy, leave, or ambiguous; preserve an active leave turn | Answer policy or submit leave |
+| LangGraph supervisor | Execute the selected graph node and return typed state | Infer domain data |
+| `PolicyAgent` | Retrieve, evidence-gate, generate, and cite | Use general knowledge as company policy |
+| `LeaveAgent` | Extract/merge, validate, transition, confirm, cancel, submit | Submit before explicit confirmation |
+| `HttpLeaveApiClient` | Map and POST payload; normalize remote failures | Own conversation state or UI text flow |
+| `ConversationService` | Lock/load/run/save one session turn | Contain HTTP/template logic |
 
-## Data models
+## Intent-routing logic
+
+1. If a leave workflow is `collecting`, `awaiting_confirmation`, or `failed`, route the next turn to leave so bare emails, dates, corrections, and retry confirmations remain contextual.
+2. Route confirmation replay in `submitted` state back to leave for idempotent handling.
+3. In OpenAI mode, request an `IntentDecision` structured result at temperature zero.
+4. On classifier failure, or in local mode, use deterministic action-language patterns for leave and known HR-policy terms for policy.
+5. If no reliable signal exists, return a useful clarification without invoking either domain action.
+
+The router's deterministic path is a safe fallback, not a claim that keyword rules are an independent AI agent.
+
+## RAG pipeline
+
+1. `MarkdownPolicyLoader` reads the configured file and retains source/section metadata.
+2. `split_policy_documents` uses LangChain recursive splitting with overlap.
+3. `HashingEmbeddings` generates deterministic local vectors; OpenAI mode uses the configured embedding model.
+4. `InMemoryVectorStore` stores normalized NumPy vectors and documents.
+5. `SimilarityPolicyRetriever` performs cosine search and confidence filtering.
+6. `PolicyAgent` filters retrieved content to the requested supported topic and checks evidence sufficiency.
+7. `LocalGroundedGenerator` restates evidence, or `OpenAIGroundedGenerator` receives a system prompt plus retrieved context and returns typed `PolicyGeneration` at temperature zero.
+8. The response contains the generated wording separately from section/source/excerpt evidence.
+
+### Retrieval grounding rules
+
+- The prompt states that only supplied context may be used and missing policy must not be inferred.
+- The model never receives unrelated policy documents or a general company-policy memory.
+- No retrieved context means no generator call and the unavailable fallback.
+- Unsupported topics such as maternity leave are rejected even if lexical similarity retrieves another leave section.
+- A structured `supported=false`, blank message, malformed model output, retrieval failure, or generation failure is never displayed as a policy answer.
+- Tests assert the retrieved context is present in the final provider prompt.
+
+## Leave data model and validation
 
 ### `LeaveRequest`
 
-| Field | Type | Validation |
+| Field | Type | Rules |
 |---|---|---|
-| `employee_email` | `EmailStr` | Valid address syntax |
-| `leave_type` | string | 1–50 characters, normalized title case |
-| `start_date` | date | Parsed and displayed as ISO date |
-| `end_date` | date | Must be on or after start date |
+| `employee_email` | Pydantic `EmailStr` | Required, valid syntax |
+| `leave_type` | string | Required, 1-50 characters, normalized title case |
+| `start_date` | date | Required, parsed and displayed as `YYYY-MM-DD` |
+| `end_date` | date | Required, parsed as ISO and not earlier than start |
 
-### `ConversationState`
+The external payload is derived by `LeaveRequest.api_payload()` so routes and UI cannot alter the contract.
 
-- `current_intent: policy | leave | ambiguous | null`
-- `leave_fields: LeaveFields`
-- `missing_fields: list[str]`
-- `validation_errors: dict[str, str]`
-- `awaiting_confirmation: bool`
-- `submission_status: collecting | awaiting_confirmation | submitting | submitted | cancelled | failed`
-- `last_api_result: LeaveApiResult | null`
-- `submitted_fingerprint: str | null`
+### Extraction and validation rules
 
-State is copied on store reads/writes. Per-session locks make a message turn atomic within the single application process.
+- The extractor may return several fields from one message.
+- New non-null values replace only their matching existing fields.
+- Invalid corrected dates clear that date and produce a targeted error rather than silently retaining stale data.
+- Relative parsing receives the current time from `Clock`; tests inject `2026-07-21 12:00` and assert Sydney-time normalization.
+- Pydantic performs final email and date-order validation before construction of the submission request.
 
-### `PolicyGeneration`
+## Conversation state model
 
-- `message: str` — concise wording derived only from retrieved context
-- `supported: bool` — whether that context directly addresses the requested policy topic
+`ConversationState` stores:
 
-Local mode computes topic sufficiency deterministically before restating evidence. OpenAI mode requests the same typed result at temperature zero. Missing, empty, or malformed supported output is treated as a generation failure rather than displayed.
+- `current_intent`
+- `leave_fields`
+- `missing_fields`
+- `validation_errors`
+- `awaiting_confirmation`
+- `submission_status`
+- `last_api_result`
+- `submitted_fingerprint`
+
+`InMemorySessionStore` deep-copies state on read/write. A per-session `asyncio.Lock` makes a turn atomic inside one process. A new leave application after `submitted` or `cancelled` clears old leave data before extraction.
+
+```mermaid
+stateDiagram-v2
+    [*] --> collecting
+    collecting --> collecting: missing/invalid fields
+    collecting --> awaiting_confirmation: all fields valid
+    awaiting_confirmation --> collecting: invalid correction
+    awaiting_confirmation --> awaiting_confirmation: valid correction
+    awaiting_confirmation --> cancelled: cancel
+    awaiting_confirmation --> submitting: explicit confirm
+    submitting --> submitted: 2xx + valid JSON schema
+    submitting --> failed: timeout/network/non-2xx/invalid response
+    failed --> submitting: explicit retry confirmation
+    failed --> cancelled: cancel
+    submitted --> submitted: duplicate confirm ignored
+    submitted --> collecting: new leave application/reset
+    cancelled --> collecting: new leave application/reset
+```
 
 ## API contracts
 
 ### `GET /health`
 
-Response `200`:
+Returns `200`:
 
 ```json
-{"status": "ok"}
+{"status":"ok"}
 ```
 
 ### `POST /api/chat`
@@ -85,33 +223,12 @@ Request:
 
 ```json
 {
-  "session_id": "browser-generated-id",
-  "message": "How many annual leave days do I get?"
+  "session_id": "browser-session-1",
+  "message": "I want annual leave from 2026-08-01 to 2026-08-05."
 }
 ```
 
-`session_id` accepts 1–128 letters, digits, underscores, or hyphens. `message` is trimmed and limited to 4,000 characters.
-
-Response:
-
-```json
-{
-  "message": "According to the supplied HR policy: ...",
-  "intent": "policy",
-  "sources": [
-    {
-      "section": "Annual Leave",
-      "excerpt": "Employees are entitled to 15 days ...",
-      "source": "data/hr_policy.md",
-      "score": 0.5
-    }
-  ],
-  "confirmation_required": false,
-  "leave_status": null,
-  "success": false,
-  "error": false
-}
-```
+`session_id` accepts 1-128 letters, digits, underscores, or hyphens. `message` is trimmed and limited to 4,000 characters. The response model includes message, intent, sources, confirmation flag, leave status, success, and error.
 
 Validation errors use:
 
@@ -124,48 +241,74 @@ Validation errors use:
 }
 ```
 
-### Leave submission boundary
+### External leave API
 
-`POST ${LEAVE_API_URL}` with an optional secret `x-api-key` header and the mapped JSON payload documented in the README. The client uses an explicit timeout and never returns provider response bodies to the browser.
+```http
+POST https://reqres.in/api/users
+Content-Type: application/json
+x-api-key: <REQRES_API_KEY, only when configured>
+```
 
-## Error handling
+```json
+{
+  "email": "eve.holt@reqres.in",
+  "leave_type": "Annual",
+  "start_date": "2026-08-01",
+  "end_date": "2026-08-06"
+}
+```
 
-| Failure | Behavior |
+The assignment payload is unchanged. A successful response must be 2xx JSON containing string `id` and parseable `createdAt`. Current ReqRes documentation requires an API key for hosted requests; `LEAVE_API_KEY` remains a legacy settings alias.
+
+## Error-handling strategy
+
+| Boundary/failure | Behavior |
 |---|---|
-| Empty/invalid chat request | HTTP 422 consistent validation error |
-| Ambiguous intent | Guidance with examples, no action |
-| Intent model failure | Log and deterministic routing fallback |
-| Leave extraction model failure | Log and deterministic extraction fallback |
-| No relevant policy context | Policy unavailable fallback, no generated claim |
-| Retrieved leave text for an unsupported topic such as maternity | Topic-evidence check returns the unavailable fallback and suppresses irrelevant sources |
-| Retriever/generator failure | Retry-safe policy message |
-| Empty or malformed model generation | Retry-safe policy message, no partial model content |
-| Invalid email/date range | Targeted follow-up, no submission |
-| Confirmation replay | Existing submitted result message, no second POST |
-| Timeout/network failure | Retryable friendly leave-service message |
-| Non-2xx response | Honest rejection message and `failed` state |
-| Invalid success JSON | Invalid-response message and `failed` state |
-| Unexpected server exception | HTTP 500 generic message, structured internal log |
+| Blank/malformed chat input | Structured HTTP 422 response |
+| Ambiguous intent | Guidance, no domain action |
+| Classifier/extractor model failure | Logged deterministic fallback |
+| Empty/irrelevant policy retrieval | Unsupported-policy fallback, no claim/source |
+| Retriever or generator failure | Friendly retry-safe policy error |
+| Malformed model result | Friendly policy error; output discarded |
+| Invalid email/date/range | Targeted follow-up; no API call |
+| Confirmation replay | Prior-submission message; no second POST |
+| Timeout/network error | Friendly retry message; `failed` state |
+| Non-2xx | Honest rejection; no provider body exposed |
+| Invalid JSON/missing response fields | Invalid-response message; `failed` state |
+| Unexpected exception | Generic HTTP 500 response plus internal structured log |
+
+## Security considerations
+
+- Secrets are loaded from environment settings with repr suppression; `.env` is ignored.
+- The ReqRes header is included only when configured.
+- API keys, authorization headers, full employee records, and raw secret-bearing prompts are not logged.
+- Personal leave data crosses the external boundary only after explicit confirmation.
+- The browser never receives raw exceptions or remote response bodies.
+- Authentication, authorization, CSRF protection, encryption, audit retention, and privacy approval are required before production use.
 
 ## Testing strategy
 
-- Router unit tests cover policy, leave, ambiguous, active workflow, and model-failure fallback.
-- RAG unit tests cover all supplied facts, unsupported maternity leave, empty evidence, retriever failure, malformed output, and generator failure.
-- Leave tests cover complete/partial extraction, every missing field, multi-turn state, invalid email/date corrections, date order, relative dates, confirmation, correction, cancellation, retry failure, and duplicates.
-- `httpx.MockTransport` tests exact payload/key behavior, success, timeout, network, non-2xx, and invalid JSON.
-- LangGraph integration tests cover evidence, unsupported fallback, ambiguity, multi-turn persistence, and submission timing.
-- FastAPI tests cover health, rendered UI controls, request validation, hidden internal errors, and the five required policy/leave workflow steps.
-- All clocks, remote model boundaries, retrievers, session stores, and API clients are injectable. No paid or live service is used by tests.
+- **Router:** policy/leave/ambiguous/empty, active state, classifier failure.
+- **RAG:** every supplied fact, three-day sick reasoning, maternity/other unsupported topics, empty retrieval, retriever/generator failure, malformed output, prompt-context inclusion.
+- **Leave:** all/missing fields, multi-turn persistence, invalid email/date/order, fixed-clock relative dates, corrections, cancellation, terminal restart, confirmation timing, duplicate protection, success/failure states.
+- **API client:** exact payload, key present/absent, success, timeout, network, non-2xx, invalid JSON, missing fields.
+- **Web/graph:** health, UI contract, valid/blank/malformed requests, hidden internal errors, session persistence, exact workflows, mocked timeout.
 
-## Non-functional requirements
+All remote boundaries are faked or transported through `httpx.MockTransport`; tests do not use paid models or live ReqRes.
 
-- Reliability: bounded remote calls, explicit transitions, idempotency, typed boundaries, no silent fake success
-- Security: secret-safe configuration/logging, confirmation before personal-data transmission, generic client errors
-- Maintainability: focused modules, provider/store interfaces, central settings/prompts
-- Observability: JSON logs include agent, session identifier, transition/outcome, and request identifier where available
-- Performance: startup indexes three small policy sections in memory; all external HTTP is asynchronous
-- Accessibility: semantic form, live conversation region, keyboard submission, visible loading/disabled states, responsive layout
+## Four-hour trade-offs
 
-## Deliberate scope boundaries
+- One FastAPI service avoids deployment complexity while retaining logical agent boundaries.
+- A transparent in-memory vector store is adequate for three small policy sections and easier to inspect than a hosted database.
+- Local deterministic providers make the assignment reproducible without credentials, while optional structured OpenAI paths demonstrate provider integration.
+- Process-local state and fingerprints protect a single demo process, not distributed workers or restarts.
+- Vanilla browser assets avoid a frontend build pipeline.
 
-Authentication, authorization, durable audit storage, production privacy controls, multi-worker state, CI/CD, and enterprise identity/API middleware are not safe four-hour assumptions. They remain documented next steps rather than placeholder implementations.
+## Production improvements
+
+- Redis/database session state with distributed locking and durable idempotency keys
+- Authenticated identity, role/manager authorization, CSRF/rate limiting, and consent/retention controls
+- Versioned document ingestion with FAISS/pgvector or managed retrieval
+- Durable audit records and an approved enterprise leave API
+- Provider retries/circuit breakers, metrics, tracing, alerts, and policy-quality evaluation
+- Browser end-to-end tests, type checking, CI/CD, and deployment health/readiness probes

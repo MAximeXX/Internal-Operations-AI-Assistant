@@ -1,3 +1,4 @@
+from langchain_core.messages import BaseMessage
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
@@ -12,6 +13,14 @@ from app.rag.splitter import split_policy_documents
 from app.rag.vector_store import InMemoryVectorStore
 
 
+def build_policy_messages(question: str, contexts: list[str]) -> list[BaseMessage]:
+    """Build the context-only policy prompt separately so grounding is testable."""
+    prompt = ChatPromptTemplate.from_messages(
+        [("system", POLICY_SYSTEM_PROMPT), ("human", "{question}")]
+    )
+    return prompt.format_messages(context="\n\n".join(contexts), question=question)
+
+
 class OpenAIGroundedGenerator:
     def __init__(self, settings: Settings) -> None:
         model = ChatOpenAI(
@@ -20,12 +29,9 @@ class OpenAIGroundedGenerator:
             temperature=0,
         )
         self._model = model.with_structured_output(PolicyGeneration)
-        self._prompt = ChatPromptTemplate.from_messages(
-            [("system", POLICY_SYSTEM_PROMPT), ("human", "{question}")]
-        )
 
     async def generate(self, question: str, contexts: list[str]) -> PolicyGeneration:
-        messages = self._prompt.format_messages(context="\n\n".join(contexts), question=question)
+        messages = build_policy_messages(question, contexts)
         response = await self._model.ainvoke(messages)
         return PolicyGeneration.model_validate(response)
 
