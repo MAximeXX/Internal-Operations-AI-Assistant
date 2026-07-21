@@ -40,12 +40,19 @@ class IntentRouter:
         self._classifier = classifier
 
     async def route(self, message: str, state: ConversationState) -> IntentDecision:
+        normalized = " ".join(message.lower().strip().split())
         if state.current_intent == Intent.LEAVE and state.submission_status in {
             LeaveStatus.COLLECTING,
             LeaveStatus.AWAITING_CONFIRMATION,
             LeaveStatus.FAILED,
         }:
             return IntentDecision(intent=Intent.LEAVE, reason="Active leave workflow")
+        if (
+            state.current_intent == Intent.LEAVE
+            and state.submission_status == LeaveStatus.SUBMITTED
+            and normalized in {"confirm", "confirm request", "submit", "submit request"}
+        ):
+            return IntentDecision(intent=Intent.LEAVE, reason="Duplicate confirmation check")
 
         if self._classifier is not None:
             try:

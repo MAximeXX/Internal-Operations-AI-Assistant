@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Internal HR policy and leave operations assistant">
+    <title>Internal Operations AI Assistant</title>
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="app-header">
+        <div>
+          <p class="eyebrow">Business Operations</p>
+          <h1>Internal Operations Assistant</h1>
+          <p class="subtitle">Ask an HR policy question or apply for leave.</p>
+        </div>
+        <button id="new-chat" class="secondary-button" type="button">New conversation</button>
+      </header>
+
+      <section id="messages" class="messages" aria-live="polite" aria-label="Conversation">
+        <article class="message assistant-message">
+          <div class="avatar" aria-hidden="true">AI</div>
+          <div class="message-body">
+            <p>Hi! I can answer questions from the supplied HR policies or help submit a leave request.</p>
+          </div>
+        </article>
+      </section>
+
+      <div id="loading" class="loading" role="status" hidden>
+        <span></span><span></span><span></span>
+        <span class="loading-label">Working on your request…</span>
+      </div>
+
+      <form id="chat-form" class="composer">
+        <label class="sr-only" for="message-input">Message</label>
+        <textarea
+          id="message-input"
+          name="message"
+          rows="2"
+          maxlength="4000"
+          placeholder="Ask about annual leave, or say you want to apply…"
+          required
+        ></textarea>
+        <button id="send-button" class="primary-button" type="submit">Send</button>
+      </form>
+      <p class="privacy-note">Leave details are sent to the configured service only after confirmation.</p>
+    </main>
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>
