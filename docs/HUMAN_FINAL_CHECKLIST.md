@@ -17,7 +17,7 @@ These items require account access, physical equipment, visual judgment, or owne
 | Confirm no personal information, `.env`, keys, terminal history, or notifications appear on screen | REQUIRES HUMAN CHECK |
 | Verify an authorized ReqRes key if a live submission will be attempted | REQUIRES HUMAN CHECK |
 | Keep `DEMO_MODE=success` and `timeout` available as clearly labeled backups | REQUIRES HUMAN CHECK |
-| Rehearse the eight-minute and two-minute scripts once without Codex | REQUIRES HUMAN CHECK |
+| Run the README browser workflow once without Codex | REQUIRES HUMAN CHECK |
 | Verify charger, Wi-Fi, browser zoom, terminal font, and spare port availability | REQUIRES HUMAN CHECK |
 | Verify presentation login, screen-sharing permissions, and system audio | REQUIRES HUMAN CHECK |
 | Close unrelated browser tabs and applications before screen sharing | REQUIRES HUMAN CHECK |

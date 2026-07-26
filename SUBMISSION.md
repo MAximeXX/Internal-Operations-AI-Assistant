@@ -45,7 +45,7 @@ $env:REQRES_API_KEY="<local-secret-only>"
 python -m uvicorn app.main:app --reload
 ```
 
-The default `LLM_PROVIDER=local` needs no paid model. OpenAI mode additionally requires `OPENAI_API_KEY`. Never commit either key. Use `DEMO_MODE=timeout` to rehearse a clearly labeled failure.
+The default `LLM_PROVIDER=local` needs no paid model. OpenAI mode additionally requires `OPENAI_API_KEY`. Never commit either key. Use `DEMO_MODE=timeout` to exercise a clearly labeled failure.
 
 ## Verification
 
@@ -55,16 +55,16 @@ python -m ruff check .
 python -m ruff format --check .
 ```
 
-Suggested demonstration: annual leave → sick certificate → unsupported parental leave → incomplete leave request → email → correction → explicit confirmation → duplicate confirmation → timeout mode.
+Manual smoke sequence: annual leave → sick certificate → unsupported parental leave → incomplete leave request → email → correction → explicit confirmation → duplicate confirmation → timeout mode.
 
 ## Evaluator evidence
 
 - Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Technical walkthrough: [docs/TECHNICAL_WALKTHROUGH.md](docs/TECHNICAL_WALKTHROUGH.md)
+- Technical specification: [docs/TECHNICAL_SPEC.md](docs/TECHNICAL_SPEC.md)
 - Clean-room evidence: [docs/CLEAN_ROOM_VALIDATION.md](docs/CLEAN_ROOM_VALIDATION.md)
-- Codex evidence: [docs/AGENTIC_DEVELOPMENT.md](docs/AGENTIC_DEVELOPMENT.md), [docs/AGENTIC_CODING_DEMO.md](docs/AGENTIC_CODING_DEMO.md), and [docs/DEVELOPMENT_TIMELINE.md](docs/DEVELOPMENT_TIMELINE.md)
-- Full and emergency scripts: [docs/PRESENTATION_SCRIPT.md](docs/PRESENTATION_SCRIPT.md) and [docs/TWO_MINUTE_DEMO.md](docs/TWO_MINUTE_DEMO.md)
+- Final validation: [docs/FINAL_VALIDATION.md](docs/FINAL_VALIDATION.md)
+- Codex evidence: [docs/AGENTIC_DEVELOPMENT.md](docs/AGENTIC_DEVELOPMENT.md)
 
 ## Limitations and evaluator configuration
 
-Sessions/indexes are process-local; there is no identity, authorization, durable idempotency, browser automation, or production monitoring. Live OpenAI and ReqRes success require evaluator-supplied credentials and were not used by automated tests. The repository URL, visibility, pushed branch, Mermaid rendering, and presentation laptop remain human checks.
+Sessions/indexes are process-local; there is no identity, authorization, durable idempotency, browser automation, or production monitoring. Live OpenAI and ReqRes success require evaluator-supplied credentials and were not used by automated tests. The repository URL, visibility, pushed branch, Mermaid rendering, and final local browser check remain human checks.

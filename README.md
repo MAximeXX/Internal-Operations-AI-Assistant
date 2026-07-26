@@ -1,76 +1,175 @@
 # Internal Operations AI Assistant
 
-A small FastAPI web application that answers questions from a supplied HR policy and automates leave requests through a confirmation-gated workflow. A compiled LangGraph supervisor routes each conversation turn to an HR Policy RAG Agent, a Leave Automation Agent, or a safe clarification response.
+A FastAPI web application for HR policy question answering with Retrieval-Augmented Generation (RAG) and multi-turn leave application automation.
 
-## Business problem
+This project was created for the SCMP AI Engineer coding assignment, **Internal Operations AI Assistant: RAG and Leave Automation**.
 
-Employees need quick policy answers and a simple way to submit leave without navigating separate systems. Policy answers must be evidence-based, while leave submission is a state-changing action that must validate personal data and require explicit user approval. This project separates those risk profiles while presenting them through one chat interface.
+## Overview
 
-## Implemented features
+Internal employees need a streamlined, AI-first interface for two common operations:
 
-- Genuine policy RAG: Markdown loading, chunking, embeddings, vector search, confidence/topic filtering, context-only answer generation, and source excerpts
-- Grounded answers for annual leave, sick leave, medical certificates, and remote work
-- Polite fallback for unsupported policies and friendly handling of retrieval/model failures
-- LangGraph orchestration with structured OpenAI routing when configured and a deterministic fallback
-- Multi-turn collection of employee email, leave type, start date, and end date
-- Email validation, ISO date normalization, Sydney-time relative dates, date-order checks, corrections, and cancellation
-- Complete confirmation summary before any external call
-- Async ReqRes submission with timeout, network, non-2xx, invalid JSON, and response-schema handling
-- Duplicate-confirmation protection and explicit leave states
-- Responsive chat UI with history, loading, disabled controls, evidence, confirmation actions, errors, and success feedback
-- Explicitly labeled deterministic demo modes for mocked leave success and timeout rehearsals
-- Offline unit and integration tests with fake model/API boundaries and a fixed clock
+1. **HR Policy Q&A** — retrieve and explain information from the supplied HR policy without inventing unsupported company rules.
+2. **Leave Automation** — collect and validate leave details over multiple turns, show the complete request, and submit only after explicit confirmation.
 
-## Technology stack
+The implementation prioritises a reliable end-to-end workflow suitable for a four-hour assignment. It uses one deployable service while keeping routing, RAG, leave state, validation, and external HTTP integration in separate modules.
+
+## Features
+
+### HR Policy RAG
+
+- Loads the tracked Markdown policy at `data/hr_policy.md` as the sole company-policy source.
+- Splits section-aware LangChain documents with a recursive text splitter.
+- Generates deterministic local hashing embeddings by default, or OpenAI embeddings when configured.
+- Stores documents and embedding vectors in a lightweight in-memory NumPy index.
+- Embeds each question and performs scored vector similarity retrieval with absolute and relative thresholds.
+- Applies additional topic and evidence checks before answer generation.
+- Generates wording only from retained policy chunks: deterministic evidence restatement in local mode or structured OpenAI generation at temperature zero.
+- Returns the supporting policy section, source path, retrieval score, and excerpt for supported answers.
+- Returns a polite fallback when the supplied policy does not contain the requested information.
+- Converts retrieval, generation, and malformed-output failures into friendly responses instead of exposing partial output or stack traces.
+
+The system reduces unsupported policy answers by restricting generation to retrieved context, applying evidence checks, and returning a fallback when evidence is insufficient. These controls reduce hallucination risk; they do not provide a mathematical guarantee that a generative model can never hallucinate.
+
+The supplied policy covers:
+
+- Annual leave: 15 days per calendar year
+- Sick leave: 12 paid days per year
+- Medical certificate: required when sick leave exceeds 2 consecutive days
+- Remote work: up to 2 days per week with prior manager approval
+
+### Leave Automation
+
+The leave workflow collects these required fields:
+
+- `employee_email`
+- `leave_type`
+- `start_date`
+- `end_date`
+
+Implemented behaviour includes:
+
+- Leave-application intent detection with active-workflow routing across follow-up turns
+- Typed partial extraction of multiple fields from one message
+- Deterministic local extraction for common English phrasing, with optional structured OpenAI extraction
+- Multi-turn preservation of previously validated fields
+- Targeted questions for only missing or invalid fields
+- Email validation with Pydantic `EmailStr`
+- Date parsing and normalisation to `YYYY-MM-DD`
+- Relative-date interpretation through an injected clock and configurable timezone
+- Rejection of an end date earlier than the start date
+- Field correction before submission
+- Cancellation before submission
+- A complete confirmation summary containing all four fields
+- Explicit confirmation as the only transition that can call the leave API client
+- Same-session duplicate-confirmation protection using serialised turns and a request fingerprint
+- Explicit states: `collecting`, `awaiting_confirmation`, `submitting`, `submitted`, `cancelled`, and `failed`
+- Friendly handling of success, timeout, network, non-2xx, invalid JSON, and invalid response-schema outcomes
+
+### Web Interface
+
+- Browser chat built with Jinja2, vanilla JavaScript, and CSS
+- Visible user and assistant message history for the current page session
+- Distinct user, assistant, success, and error presentation
+- Expandable supporting policy evidence
+- Loading indicator while a request is active
+- Disabled message and confirmation controls during processing
+- Explicit **Confirm and submit** and **Cancel** controls
+- Friendly validation and server-error messages
+- Responsive laptop-friendly layout
+- Visible live-mode or demo-mode indicator
+- **New conversation** action that creates a fresh browser session identifier
+
+### Orchestration and State
+
+- A compiled LangGraph routes each turn to policy, leave, or safe clarification logic.
+- `IntentRouter`, `PolicyAgent`, `LeaveAgent`, `SessionStore`, and `LeaveApiClient` remain separate components.
+- Session state is stored behind a `SessionStore` protocol and deep-copied on read/write.
+- A per-session lock serialises turns within the current process.
+- External and provider boundaries are injectable for deterministic tests.
+
+## Architecture
+
+The browser calls a thin FastAPI web layer. `ConversationService` loads the session state and runs a compiled LangGraph. Its route node invokes `IntentRouter`, which preserves an active leave workflow or selects policy, leave, or clarification using structured OpenAI classification when configured and a deterministic fallback otherwise.
+
+Policy turns use the RAG components under `app/rag/`; only retrieved passages reach the answer generator. Leave turns use typed extraction, validation, explicit state transitions, and an injected API client. The leave client is reachable only from the explicit-confirmation transition. HTTP routes contain no RAG, extraction, validation, or submission business logic.
+
+```mermaid
+flowchart TD
+    Browser[Web Browser] --> Web[FastAPI Web Layer]
+    Web --> Service[ConversationService]
+    Service <--> State[(SessionStore<br/>in-memory implementation)]
+    Service --> Graph[Compiled LangGraph Supervisor]
+    Graph --> Router[IntentRouter]
+
+    Router -->|HR policy query| Policy[PolicyAgent]
+    Policy --> Retriever[SimilarityPolicyRetriever]
+    Retriever --> Vector[(InMemoryVectorStore)]
+    PolicyData[data/hr_policy.md] --> Ingestion[Load, split, and embed]
+    Ingestion --> Vector
+    Policy --> Generator[Local evidence restatement<br/>or structured OpenAI generation]
+
+    Router -->|Leave request| Leave[LeaveAgent]
+    Leave --> Validation[Pydantic and date validation]
+    Leave <--> State
+    Leave -->|Explicit confirmation only| Client[Configured LeaveApiClient]
+    Client -->|DEMO_MODE=off| ReqRes[ReqRes API]
+    Client -->|success or timeout demo| Demo[Explicitly labelled local simulation]
+
+    Router -->|Ambiguous| Clarify[Safe clarification response]
+```
+
+For deeper design details, see [Architecture](docs/ARCHITECTURE.md) and [Technical specification](docs/TECHNICAL_SPEC.md).
+
+## Technology Stack
 
 - Python 3.11+
-- FastAPI, Jinja2, vanilla JavaScript, and CSS
-- LangGraph for orchestration and LangChain for documents, splitting, prompts, and provider adapters
-- Lightweight in-memory NumPy cosine vector store
-- Deterministic local embeddings or OpenAI embeddings
-- Pydantic and pydantic-settings
-- Async `httpx`
+- FastAPI and Uvicorn
+- Jinja2, vanilla JavaScript, and CSS
+- LangGraph for workflow orchestration
+- LangChain documents, prompts, text splitting, and provider adapters
+- NumPy in-memory vector similarity search
+- Deterministic hashing embeddings or OpenAI embeddings
+- Pydantic, `pydantic-settings`, and `email-validator`
+- `dateparser` for natural-language dates
+- Async `httpx` for the leave API
 - pytest, pytest-asyncio, and Ruff
 
-## Architecture summary
-
-The browser calls a thin FastAPI web layer. `ConversationService` obtains per-session state, runs a compiled LangGraph, and dispatches through `IntentRouter` to `PolicyAgent`, `LeaveAgent`, or clarification. Policy infrastructure is isolated under `app/rag/`; leave submission is isolated behind an injectable `LeaveApiClient`.
-
-The policy agent receives only retrieved policy passages. The leave agent is the only component allowed to call the external API, and it does so only from the explicit-confirmation transition.
-
-See [Architecture](docs/ARCHITECTURE.md) and [Technical specification](docs/TECHNICAL_SPEC.md).
-
-## Repository structure
+## Repository Structure
 
 ```text
 app/
-  agents/       intent, policy, leave, extraction, and state logic
+  agents/       intent routing, policy answering, leave extraction/workflow, state
   api/          thin FastAPI routes
-  core/         central settings and logging
+  core/         settings and structured logging
   models/       Pydantic API and domain models
-  prompts/      centralized model instructions
-  rag/          loading, splitting, embeddings, vector store, retrieval
-  services/     LangGraph conversation service, clock, leave API client
+  prompts/      router, policy, and leave provider instructions
+  rag/          loading, splitting, embeddings, vector store, retrieval, factory
+  services/     LangGraph conversation service, clock, leave API clients
   static/       browser JavaScript and CSS
   templates/    Jinja2 chat page
-data/           supplied HR policy source
-docs/           architecture, specification, validation, demo, Codex record
+data/
+  hr_policy.md  sole supplied company-policy source
 tests/
-  unit/         isolated agent and boundary tests
-  integration/  LangGraph and FastAPI tests
+  unit/         agents, RAG, configuration, and API-client tests
+  integration/  LangGraph, FastAPI, UI-contract, and workflow tests
+docs/           architecture, specification, validation, checklists, Codex record
+AGENTS.md        repository instructions for coding agents
+pyproject.toml   runtime and development dependencies
+.env.example     placeholder-only configuration template
 ```
 
 ## Prerequisites
 
 - Python 3.11 or newer
-- PowerShell for the commands below, or equivalent shell commands
-- No credentials for the default local policy/agent demo
-- An OpenAI API key only for optional OpenAI mode
-- A ReqRes API key for a live successful submission to `reqres.in`
+- Git
+- PowerShell for the commands below, or equivalent commands in another shell
+- No credentials for local policy Q&A, leave collection, tests, or the explicitly labelled demo modes
+- An OpenAI API key only for optional OpenAI provider mode
+- A ReqRes API key when required for a successful live ReqRes submission
 
 ## Installation
 
-From a PowerShell prompt:
+Run from PowerShell:
 
 ```powershell
 git clone <repository-url>
@@ -83,86 +182,101 @@ python -m pip check
 Copy-Item .env.example .env
 ```
 
-`.env` is local-only and ignored by Git. If PowerShell blocks activation, run the virtual-environment interpreter directly, for example `.\.venv\Scripts\python.exe -m pytest`.
+The project uses `pyproject.toml` for runtime and development dependencies. `.env` is optional for the default local provider, but copying the example makes configuration explicit. The real `.env` file is ignored by Git.
 
-## Environment variables
+If PowerShell prevents virtual-environment activation, call the interpreter directly, for example:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest
+```
+
+## Configuration
+
+Configuration is centralised in `app/core/config.py` and loaded from environment variables or an optional local `.env` file.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `APP_ENV` | `development` | Runtime environment label |
-| `DEMO_MODE` | `off` | `off`, `success`, or `timeout`; non-off values mock only leave submission and show a UI banner |
-| `LLM_PROVIDER` | `local` | `local` or `openai` |
-| `OPENAI_API_KEY` | empty | Required only for OpenAI mode |
-| `OPENAI_MODEL` | `gpt-4.1-mini` | Structured routing, extraction, and policy answer model |
+| `APP_ENV` | `development` | Runtime label: `development`, `test`, or `production` |
+| `DEMO_MODE` | `off` | Leave boundary: `off`, `success`, or `timeout` |
+| `LLM_PROVIDER` | `local` | Provider path: `local` or `openai` |
+| `OPENAI_API_KEY` | empty | Required only when `LLM_PROVIDER=openai` |
+| `OPENAI_MODEL` | `gpt-4.1-mini` | Structured routing, extraction, and policy generation model |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI embedding model |
-| `POLICY_PATH` | `data/hr_policy.md` | Supplied policy document |
+| `LEAVE_API_URL` | `https://reqres.in/api/users` | Leave-submission endpoint |
+| `REQRES_API_KEY` | empty | Optional ReqRes key; added as `x-api-key` only when configured |
+| `REQUEST_TIMEOUT_SECONDS` | `10` | External request timeout; greater than 0 and at most 60 seconds |
+| `POLICY_PATH` | `data/hr_policy.md` | Authoritative policy Markdown path |
 | `TIMEZONE` | `Australia/Sydney` | Relative-date interpretation timezone |
-| `LEAVE_API_URL` | `https://reqres.in/api/users` | Required assignment endpoint |
-| `REQRES_API_KEY` | empty | Optional at startup; required by the current hosted ReqRes API for live success |
-| `REQUEST_TIMEOUT_SECONDS` | `10` | External API timeout |
-| `LOG_LEVEL` | `INFO` | Application log level |
+| `LOG_LEVEL` | `INFO` | Root application log level |
 
-`LEAVE_API_KEY` remains accepted as a backward-compatible alias, but new configuration should use `REQRES_API_KEY`. `.env.example` contains placeholders only.
+`LEAVE_API_KEY` is also accepted as a backward-compatible alias for `REQRES_API_KEY`.
 
-## LLM provider setup
+### Local Provider Mode
 
-The default is a credential-free, deterministic local mode:
+Local mode is the credential-free default:
 
 ```dotenv
 LLM_PROVIDER=local
 OPENAI_API_KEY=
 ```
 
-It uses local intent/extraction rules, hashing embeddings, vector retrieval, and evidence restatement. It is a real local RAG path. Leave submission remains live unless a separately labeled `DEMO_MODE` is enabled.
+It uses deterministic rule-based routing and leave extraction, hashing embeddings, vector retrieval, and evidence restatement. It executes the real RAG and leave-state workflows without calling a paid model. It is not a local LLM.
 
-For optional provider-backed classification, extraction, embeddings, and grounded generation:
+### OpenAI Provider Mode
+
+To use structured OpenAI classification, extraction, embeddings, and grounded policy generation:
 
 ```dotenv
 LLM_PROVIDER=openai
-OPENAI_API_KEY=<your-key-in-local-.env-only>
+OPENAI_API_KEY=<local-secret-only>
 ```
 
-OpenAI mode uses structured Pydantic output and temperature zero. Configuration fails clearly if the key is missing. Automated tests never call OpenAI.
+OpenAI mode uses structured Pydantic output and temperature zero. Startup fails clearly when the provider is selected without a key. Policy embeddings are built during application startup, so OpenAI-mode startup also depends on provider availability.
 
-## ReqRes configuration
+### ReqRes Live Configuration
 
-The assignment endpoint and payload remain unchanged:
+The required assignment endpoint and payload are unchanged:
 
 ```dotenv
+DEMO_MODE=off
 LEAVE_API_URL=https://reqres.in/api/users
-REQRES_API_KEY=<your-reqres-key-in-local-.env-only>
+REQRES_API_KEY=<local-secret-only-if-required>
 ```
 
-The current [ReqRes documentation](https://reqres.in/docs) requires `x-api-key`. The client adds that header only when `REQRES_API_KEY` is configured. With no key, the app starts and all mocked tests pass, but a live confirmation is expected to return an honest friendly failure rather than fake success.
+When `REQRES_API_KEY` is set, the client sends it as `x-api-key`. Without a valid key or reachable service, a live confirmation returns an honest failure; the application does not substitute a fake success.
 
-## Start the application
+## Running the Application
 
-### Default/live submission boundary
+### Recommended evaluator demo
 
-```powershell
-$env:DEMO_MODE="off"
-python -m uvicorn app.main:app --reload
-```
-
-`DEMO_MODE=off` uses `HttpLeaveApiClient` and displays a compact live-mode label. A successful live confirmation currently requires `REQRES_API_KEY`; failures are reported honestly.
-
-### Offline demo with deterministic mock success
+This mode keeps routing, RAG, extraction, validation, session state, confirmation, and duplicate protection real. Only the external leave API result is simulated and explicitly labelled in the page and assistant response.
 
 ```powershell
 $env:DEMO_MODE="success"
 python -m uvicorn app.main:app --reload
 ```
 
-### Offline demo with a simulated timeout
+Open <http://127.0.0.1:8000>.
+
+### Simulated external timeout
 
 ```powershell
 $env:DEMO_MODE="timeout"
 python -m uvicorn app.main:app --reload
 ```
 
-Both demo modes keep routing, RAG, extraction, validation, conversation state, confirmation, and duplicate protection real. They replace only the external leave API client. The page displays a yellow demo banner, and the final assistant result explicitly says that no request was sent to ReqRes. Stop the process or set `$env:DEMO_MODE="off"` before attempting a live submission.
+The final result states that the timeout was mocked and that no request was sent to ReqRes.
 
-Open <http://127.0.0.1:8000>. Verify health with:
+### Live ReqRes boundary
+
+```powershell
+$env:DEMO_MODE="off"
+python -m uvicorn app.main:app --reload
+```
+
+`DEMO_MODE=off` always constructs `HttpLeaveApiClient`. A successful live result depends on the configured ReqRes service and credentials.
+
+### Health check
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/health
@@ -174,9 +288,38 @@ Expected response:
 {"status":"ok"}
 ```
 
-## Tests, linting, and formatting
+## Demonstration
+
+Start with `LLM_PROVIDER=local` and `DEMO_MODE=success`, then use **New conversation** before the leave sequence.
+
+### Policy workflow
+
+1. Ask: `How many annual leave days do employees receive?`
+2. Expected: 15 days per calendar year with `Annual Leave` evidence.
+3. Ask: `What is the parental leave entitlement?`
+4. Expected: the information is unavailable in the supplied policy, with no irrelevant evidence.
+
+### Leave workflow
+
+1. Send: `I want annual leave from 2026-08-01 to 2026-08-05.`
+2. Expected: the assistant asks only for the employee email.
+3. Send: `eve.holt@reqres.in`
+4. Expected: all four normalised fields are displayed; no submission has occurred.
+5. Send: `Change the end date to 2026-08-06.`
+6. Expected: the revised summary displays the new end date.
+7. Select **Confirm and submit** or send `Confirm.`
+8. Expected in demo-success mode: a message explicitly states that the simulated submission succeeded and no request was sent to ReqRes.
+9. Send `Confirm.` again.
+10. Expected: the assistant reports that no duplicate was created.
+
+To demonstrate cancellation, select **Cancel** or send `Cancel this request.` before confirmation.
+
+Executed workflow evidence is recorded in [Final validation](docs/FINAL_VALIDATION.md) and [Clean-room validation](docs/CLEAN_ROOM_VALIDATION.md).
+
+## Testing and Code Quality
 
 ```powershell
+python -m pip check
 python -m pytest
 python -m ruff check .
 python -m ruff format --check .
@@ -188,34 +331,35 @@ Apply formatting only when intended:
 python -m ruff format .
 ```
 
-Tests use injected fakes, `httpx.MockTransport`, and a fixed clock. They do not call paid LLMs or the live ReqRes service.
+The automated suite uses deterministic local providers, fixed clocks, injected fake clients, and `httpx.MockTransport`. It does not call OpenAI or the live ReqRes service.
 
-## Example HR-policy questions
+Covered behaviour includes:
 
-- `How many annual leave days do employees receive?`
-- `Do I need a medical certificate for three consecutive sick days?`
-- `How often may I work remotely?`
-- `What is the company maternity leave policy?` (demonstrates the unsupported-policy fallback)
+- Policy, leave, ambiguous, empty, and model-failure routing
+- All supplied policy facts, source evidence, unsupported questions, empty retrieval, and retriever/generator failures
+- Multi-field and multi-turn leave extraction, invalid email/date/range, relative dates, correction, cancellation, and terminal-state reset
+- No API call before confirmation, exactly one call after confirmation, duplicate protection, and failed/submitted states
+- Exact ReqRes payload and optional API-key header
+- Timeout, network, non-2xx, invalid JSON, and missing response fields
+- FastAPI health, validation, friendly internal errors, session persistence, web workflow, and demo-mode labelling
 
-Supported answers show a policy section, source path, retrieval score, and excerpt.
+There is no configured type checker, coverage threshold, or browser automation suite; the README does not claim those checks.
 
-## Example leave workflow
+## API Reference
 
-1. Send `I want annual leave from 2026-08-01 to 2026-08-05.`
-2. The assistant asks only for the employee email.
-3. Send `eve.holt@reqres.in`.
-4. Review all four normalized fields. No API call has occurred.
-5. Optionally send `Change the end date to 2026-08-06` and review the revised summary.
-6. Select **Confirm and submit** or reply `confirm`.
-7. The client sends one request; a second confirmation cannot create a duplicate.
+### `GET /`
 
-Select **Cancel** before submission to cancel. Sending a new leave application after cancellation or completion starts with fresh fields.
-
-## API endpoints
+Renders the browser chat interface.
 
 ### `GET /health`
 
-Returns `200 {"status":"ok"}` when the process is available.
+Returns process availability:
+
+```json
+{"status":"ok"}
+```
+
+This is a liveness check; it does not test OpenAI or ReqRes readiness.
 
 ### `POST /api/chat`
 
@@ -228,17 +372,31 @@ Request:
 }
 ```
 
-The typed response includes `message`, `intent`, `sources`, `confirmation_required`, `leave_status`, `success`, and `error`. `session_id` accepts 1-128 letters, digits, underscores, or hyphens; `message` accepts 1-4,000 non-blank characters.
+`session_id` accepts 1–128 letters, numbers, underscores, or hyphens. `message` accepts 1–4,000 non-blank characters.
 
-### Leave submission boundary
+The typed response contains:
 
-Only an explicit confirmation can trigger:
+- `message`
+- `intent`
+- `sources`
+- `confirmation_required`
+- `leave_status`
+- `success`
+- `error`
+
+Invalid request bodies return a structured HTTP 422 response. Unexpected internal failures return a generic HTTP 500 response without the underlying exception text.
+
+### External leave submission
+
+Only explicit confirmation can trigger:
 
 ```http
 POST https://reqres.in/api/users
 Content-Type: application/json
 x-api-key: <only when configured>
 ```
+
+Payload:
 
 ```json
 {
@@ -249,70 +407,73 @@ x-api-key: <only when configured>
 }
 ```
 
-## Error-handling behavior
+## Error Handling
 
-- Empty or malformed chat bodies return a consistent structured `422` response.
-- Ambiguous messages receive useful policy/leave examples and perform no action.
-- Router or extractor model failures fall back to deterministic local logic.
-- Empty retrieval returns the policy-unavailable response; retrieval/generation failures return a retry-safe message.
-- Invalid email, date, or date order produces a targeted follow-up and blocks submission.
-- Timeout, network, non-2xx, invalid JSON, and invalid response fields produce friendly leave-service failures and a `failed` state.
-- Explicit demo success/timeout results state that the external boundary was mocked and that no ReqRes request occurred.
-- Unexpected server exceptions are logged internally and returned as a generic response without a stack trace.
+- Empty or malformed chat input returns a structured validation response.
+- Ambiguous input returns policy and leave examples without invoking a domain action.
+- Router and extractor provider failures use deterministic local fallbacks.
+- Empty or irrelevant retrieval returns the unsupported-policy response.
+- Retriever or policy-generator failures return a friendly retry message.
+- Invalid email, date, or date order blocks confirmation and submission.
+- Timeout, network, non-2xx, invalid JSON, and missing API response fields enter the `failed` state with user-friendly wording.
+- Unexpected application exceptions are logged internally and hidden from the browser.
+- Mock success and timeout responses always state that no ReqRes request occurred.
 
-## Security considerations
+## Security Considerations
 
-- Put credentials only in ignored `.env` or a secret manager; never in source, tests, documentation, or browser assets.
-- Keys and authorization headers are not logged.
-- Employee email and leave dates are sent externally only after confirmation.
-- Logs avoid full employee records and user-facing errors omit provider bodies and stack traces.
-- Production use requires identity, authorization, CSRF/rate-limit controls, encrypted durable storage, audit policy, and approved retention.
+- Keep credentials only in ignored `.env` files or a secret manager.
+- Do not commit real OpenAI or ReqRes keys; `.env.example` contains placeholders only.
+- API keys and authorisation headers are excluded from application logs.
+- Logs avoid complete leave records and user-facing responses omit remote bodies and stack traces.
+- Leave data crosses the external boundary only after explicit confirmation.
+- The current application has no authentication or authorisation and must not be deployed as a production HR system.
+- Production use requires server-derived employee identity, role/manager authorisation, CSRF and rate limiting, encryption, durable audit records, retention controls, and privacy/security approval.
 
-## Known limitations
+## Known Limitations
 
-- Sessions and the vector index are process-local and are lost on restart; multiple workers cannot share state.
-- There is no authentication or authorization. This is an interview demonstration, not a production HR system.
-- Local extraction handles common English phrasing, ISO dates, and ordinary relative dates; unusual phrasing benefits from provider mode.
-- The small deterministic topic filter is tailored to the supplied three policy sections.
-- A live ReqRes success needs a separately obtained key that was not specified in the assignment PDF.
-- OpenAI-mode startup depends on provider availability because policy embeddings are built at startup.
-- No durable idempotency, audit trail, retention policy, or encryption layer is implemented.
-- Browser end-to-end behavior is covered at HTTP/static-contract level, not by Playwright/Selenium.
+- Sessions, locks, submission fingerprints, and the vector index are process-local and lost on restart.
+- Multiple application workers cannot share or coordinate the current state.
+- Browser session IDs provide workflow separation, not authenticated identity.
+- Local hashing embeddings are lexical and tuned to the small supplied policy corpus.
+- Local leave extraction supports common English phrasing rather than unrestricted language.
+- The topic/evidence filter is tailored to the three supplied policy sections.
+- Live OpenAI and ReqRes success require separately configured credentials and service availability.
+- OpenAI policy embeddings are generated during application startup.
+- There is no durable idempotency, manager approval, audit trail, retention policy, or encryption layer.
+- Browser behaviour is tested at the HTTP and static-contract level, not with Playwright or Selenium.
+- No type checker, coverage report, CI workflow, or production monitoring is configured.
 
-## Future improvements
+## Production Improvements
 
-- Redis-backed sessions and distributed idempotency
-- Authenticated employee identity and manager authorization
-- Versioned policy ingestion plus durable audit records
-- FAISS, pgvector, or managed retrieval for larger corpora
-- Provider/retrieval/API metrics and tracing
-- Browser automation and CI
+1. Add SSO-derived employee identity and employee/manager authorisation.
+2. Replace in-memory sessions with Redis or a database, distributed locking, and durable idempotency.
+3. Add approved audit, encryption, retention, consent, and data-deletion controls.
+4. Introduce versioned policy ingestion, metadata/access filtering, scalable retrieval, and a labelled RAG evaluation set.
+5. Add provider/API metrics, tracing, readiness checks, browser automation, type checking, and CI/CD.
 
-## Assignment requirement checklist
+## Assignment Requirement Checklist
 
-- [x] Usable FastAPI/Jinja chat interface with health endpoint
-- [x] LangGraph supervisor with distinct policy and leave paths
-- [x] Real load/split/embed/vector-retrieve/generate RAG pipeline
-- [x] Grounded fallback and supporting policy evidence
-- [x] Typed multi-turn leave collection and validation
-- [x] Explicit confirmation, correction, cancellation, and duplicate protection
-- [x] Async ReqRes client with optional key and complete boundary errors
-- [x] Loading/disabled controls and friendly success/failure states
-- [x] Visibly labeled offline demo success and timeout modes
-- [x] Offline unit and integration coverage
-- [x] Setup, specification, architecture, demo, validation, and Codex documentation
-- [x] Focused conventional Git history
-- [ ] Candidate final human review and any desired public repository publication
+- [x] FastAPI web application with a usable chat interface
+- [x] Compiled LangGraph supervisor with policy, leave, and clarification paths
+- [x] Document loading, chunking, embeddings, vector storage, retrieval, and grounded generation
+- [x] Source evidence and unsupported-policy fallback
+- [x] Multi-turn collection and validation of all four leave fields
+- [x] Relative-date normalisation with an explicit clock and timezone
+- [x] Correction, cancellation, explicit confirmation, and duplicate protection
+- [x] Async ReqRes client with optional API key and typed boundary failures
+- [x] Loading state, disabled controls, confirmation actions, and friendly UI errors
+- [x] Clearly labelled mock success and timeout modes
+- [x] Offline unit and integration tests with no paid/live calls
+- [x] Architecture, specification, validation, demonstration, and agentic-development documentation
+- [ ] Final human review and remote submission verification
 
-## Presentation instructions
+## Further Documentation
 
-Use the timed [Presentation script](docs/PRESENTATION_SCRIPT.md), supported by the [Technical walkthrough](docs/TECHNICAL_WALKTHROUGH.md), [Interview Q&A](docs/INTERVIEW_QA.md), [Demo backup plan](docs/DEMO_BACKUP_PLAN.md), and [Submission checklist](docs/SUBMISSION_CHECKLIST.md). The [two-minute script](docs/TWO_MINUTE_DEMO.md) is the emergency version, while [clean-room validation](docs/CLEAN_ROOM_VALIDATION.md) records reproducibility evidence and the [human checklist](docs/HUMAN_FINAL_CHECKLIST.md) covers external checks.
+- [Technical specification](docs/TECHNICAL_SPEC.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Clean-room validation](docs/CLEAN_ROOM_VALIDATION.md)
+- [Final validation](docs/FINAL_VALIDATION.md)
+- [Agentic development record](docs/AGENTIC_DEVELOPMENT.md)
+- [Submission checklist](docs/SUBMISSION_CHECKLIST.md)
 
-Keep `LLM_PROVIDER=local` for a reliable policy workflow. For a clearly labeled application-level mocked success when ReqRes is unavailable, run:
-
-```powershell
-$env:DEMO_MODE="success"
-python -m uvicorn app.main:app --reload
-```
-
-Use `DEMO_MODE=timeout` to rehearse a labeled failure. Neither result is a live external submission. The executed rehearsal record is in [Final validation](docs/FINAL_VALIDATION.md), and real commit evidence is mapped in the [Development timeline](docs/DEVELOPMENT_TIMELINE.md).
+`AGENTS.md` contains the repository-level instructions, required commands, architecture boundaries, secret-handling rules, and definition of done used during development.
