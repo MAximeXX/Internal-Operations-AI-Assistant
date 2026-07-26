@@ -306,7 +306,7 @@ x-api-key: <only when configured>
 
 ## Presentation instructions
 
-Use the timed [Presentation script](docs/PRESENTATION_SCRIPT.md), supported by the [Technical walkthrough](docs/TECHNICAL_WALKTHROUGH.md), [Interview Q&A](docs/INTERVIEW_QA.md), [Demo backup plan](docs/DEMO_BACKUP_PLAN.md), and [Submission checklist](docs/SUBMISSION_CHECKLIST.md). The [two-minute script](docs/TWO_MINUTE_DEMO.md) is the emergency version, while [clean-room validation](docs/CLEAN_ROOM_VALIDATION.md) records reproducibility evidence and the [human checklist](docs/HUMAN_FINAL_CHECKLIST.md) covers external checks.
+Choose the [five-minute](docs/FIVE_MINUTE_PRESENTATION.md) or [ten-minute](docs/TEN_MINUTE_PRESENTATION.md) presentation and keep the [interview cheat sheet](docs/INTERVIEW_CHEAT_SHEET.md) nearby. The existing [eight-minute script](docs/PRESENTATION_SCRIPT.md), [technical walkthrough](docs/TECHNICAL_WALKTHROUGH.md), [live-code walkthrough](docs/LIVE_CODE_WALKTHROUGH.md), [mock interview](docs/MOCK_INTERVIEW.md), [failure demos](docs/FAILURE_DEMOS.md), [demo backup plan](docs/DEMO_BACKUP_PLAN.md), and [submission checklist](docs/SUBMISSION_CHECKLIST.md) provide deeper or backup material. The [two-minute script](docs/TWO_MINUTE_DEMO.md) is the emergency version, while [clean-room validation](docs/CLEAN_ROOM_VALIDATION.md) records reproducibility evidence and the [human checklist](docs/HUMAN_FINAL_CHECKLIST.md) covers external checks.
 
 Keep `LLM_PROVIDER=local` for a reliable policy workflow. For a clearly labeled application-level mocked success when ReqRes is unavailable, run:
 
