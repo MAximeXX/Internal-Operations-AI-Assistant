@@ -95,6 +95,10 @@ The success and timeout paths replace only `LeaveApiClient`; RAG, routing, extra
 - A missing optional favicon returned 404 and did not affect the page or workflow.
 - Full interactive real-browser rehearsal and console inspection remain human checks; no Playwright/Selenium suite is configured.
 
+### Post-freeze visual exception
+
+After the first freeze commit, a separate 1365×768 live-mode screenshot found that the conditional absence of the demo banner shifted CSS-grid placement and stretched the composer. This presentation-blocking defect was not visible in demo mode or static contract tests. The minimal correction renders one compact execution-mode row in both configurations: gray text for live and the existing yellow warning for demo. Focused tests passed, and new live/demo headless screenshots both showed normal message and composer geometry with idle loading hidden. No workflow, client-selection, or API behavior changed.
+
 ## README deviations and external checks
 
 - README installation, test, lint, format-check, application, health, demo-success, and demo-timeout commands worked.

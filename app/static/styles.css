@@ -61,14 +61,13 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 h1 { margin: 0; font-size: clamp(1.35rem, 3vw, 1.85rem); }
 .subtitle, .privacy-note { margin: 5px 0 0; color: var(--muted); }
 
-.demo-mode-banner {
+.mode-banner {
   padding: 10px 28px;
-  color: #704500;
-  background: #fff4cc;
-  border-bottom: 1px solid #e4c96b;
   font-size: 0.88rem;
   font-weight: 700;
 }
+.demo-mode-banner { color: #704500; background: #fff4cc; border-bottom: 1px solid #e4c96b; }
+.live-mode-banner { color: var(--muted); background: #f5f8f7; border-bottom: 1px solid var(--line); }
 
 .messages {
   overflow-y: auto;

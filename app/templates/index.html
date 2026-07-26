@@ -18,11 +18,17 @@
         <button id="new-chat" class="secondary-button" type="button">New conversation</button>
       </header>
 
-      {% if demo_mode != "off" %}
-      <aside id="demo-mode-banner" class="demo-mode-banner" role="status">
+      <aside
+        id="execution-mode-banner"
+        class="mode-banner {{ 'demo-mode-banner' if demo_mode != 'off' else 'live-mode-banner' }}"
+        role="status"
+      >
+        {% if demo_mode != "off" %}
         Demo mode: leave submission is simulated locally ({{ demo_mode }}); no request is sent to ReqRes.
+        {% else %}
+        Live mode: leave confirmation uses the configured ReqRes service.
+        {% endif %}
       </aside>
-      {% endif %}
 
       <section id="messages" class="messages" aria-live="polite" aria-label="Conversation">
         <article class="message assistant-message">

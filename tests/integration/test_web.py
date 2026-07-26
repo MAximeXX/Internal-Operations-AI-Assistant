@@ -31,6 +31,8 @@ def test_index_renders_chat_interface() -> None:
     assert 'id="message-input"' in response.text
     assert 'id="send-button"' in response.text
     assert 'id="loading"' in response.text
+    assert 'id="execution-mode-banner"' in response.text
+    assert "Live mode: leave confirmation uses the configured ReqRes service" in response.text
 
 
 def test_demo_mode_is_visibly_identified() -> None:
@@ -40,7 +42,8 @@ def test_demo_mode_is_visibly_identified() -> None:
         response = client.get("/")
 
     assert response.status_code == 200
-    assert 'id="demo-mode-banner"' in response.text
+    assert 'id="execution-mode-banner"' in response.text
+    assert "demo-mode-banner" in response.text
     assert "no request is sent to ReqRes" in response.text
 
 

@@ -144,7 +144,7 @@ $env:DEMO_MODE="off"
 python -m uvicorn app.main:app --reload
 ```
 
-`DEMO_MODE=off` uses `HttpLeaveApiClient`. A successful live confirmation currently requires `REQRES_API_KEY`; failures are reported honestly.
+`DEMO_MODE=off` uses `HttpLeaveApiClient` and displays a compact live-mode label. A successful live confirmation currently requires `REQRES_API_KEY`; failures are reported honestly.
 
 ### Offline demo with deterministic mock success
 
