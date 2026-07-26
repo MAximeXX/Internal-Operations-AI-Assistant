@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+from app.core.config import Settings
 from app.main import create_app
 from app.models.leave import LeaveApiResult, LeaveRequest
 from tests.integration.test_conversation import FakeLeaveApi, build_service
@@ -32,6 +33,17 @@ def test_index_renders_chat_interface() -> None:
     assert 'id="loading"' in response.text
 
 
+def test_demo_mode_is_visibly_identified() -> None:
+    service, _ = build_service()
+    settings = Settings(_env_file=None, demo_mode="success")
+    with TestClient(create_app(settings=settings, conversation_service=service)) as client:
+        response = client.get("/")
+
+    assert response.status_code == 200
+    assert 'id="demo-mode-banner"' in response.text
+    assert "no request is sent to ReqRes" in response.text
+
+
 def test_browser_script_disables_consumed_confirmation_controls() -> None:
     service, _ = build_service()
     with TestClient(create_app(conversation_service=service)) as client:
@@ -41,6 +53,16 @@ def test_browser_script_disables_consumed_confirmation_controls() -> None:
     assert 'querySelectorAll(".confirmation-actions button")' in response.text
     assert 'button.dataset.consumed = "true"' in response.text
     assert "button.disabled = true" in response.text
+
+
+def test_styles_keep_idle_loading_hidden_and_demo_banner_compact() -> None:
+    service, _ = build_service()
+    with TestClient(create_app(conversation_service=service)) as client:
+        response = client.get("/static/styles.css")
+
+    assert response.status_code == 200
+    assert "grid-template-rows: auto auto minmax(320px, 1fr) auto auto auto" in response.text
+    assert ".loading[hidden] { display: none; }" in response.text
 
 
 def test_chat_endpoint_returns_grounded_policy_answer() -> None:
@@ -258,3 +280,54 @@ def test_leave_timeout_returns_friendly_http_response_and_failed_state() -> None
     assert response.json()["leave_status"] == "failed"
     assert response.json()["message"] == "The leave service timed out. Please try again."
     assert len(api.calls) == 1
+
+
+def test_running_demo_mode_labels_success_and_prevents_duplicate_submission() -> None:
+    settings = Settings(_env_file=None, demo_mode="success")
+    with TestClient(create_app(settings=settings)) as client:
+        ready = client.post(
+            "/api/chat",
+            json={
+                "session_id": "demo-success",
+                "message": ("Annual leave from 2026-08-01 to 2026-08-06 for eve.holt@reqres.in"),
+            },
+        )
+        confirmed = client.post(
+            "/api/chat",
+            json={"session_id": "demo-success", "message": "Confirm."},
+        )
+        duplicate = client.post(
+            "/api/chat",
+            json={"session_id": "demo-success", "message": "Confirm."},
+        )
+
+    assert ready.json()["confirmation_required"] is True
+    assert confirmed.json()["success"] is True
+    assert confirmed.json()["leave_status"] == "submitted"
+    assert "Mock demo result" in confirmed.json()["message"]
+    assert "no request was sent to ReqRes" in confirmed.json()["message"]
+    assert "DEMO-LEAVE-001" in confirmed.json()["message"]
+    assert duplicate.json()["success"] is True
+    assert "no duplicate" in duplicate.json()["message"]
+
+
+def test_running_demo_timeout_is_labeled_and_enters_failed_state() -> None:
+    settings = Settings(_env_file=None, demo_mode="timeout")
+    with TestClient(create_app(settings=settings)) as client:
+        client.post(
+            "/api/chat",
+            json={
+                "session_id": "demo-timeout",
+                "message": ("Annual leave from 2026-08-01 to 2026-08-06 for eve.holt@reqres.in"),
+            },
+        )
+        response = client.post(
+            "/api/chat",
+            json={"session_id": "demo-timeout", "message": "Confirm."},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["error"] is True
+    assert response.json()["leave_status"] == "failed"
+    assert "Mock demo result" in response.json()["message"]
+    assert "No request was sent to ReqRes" in response.json()["message"]

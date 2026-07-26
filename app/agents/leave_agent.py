@@ -131,6 +131,14 @@ class LeaveAgent:
             state.submitted_fingerprint = fingerprint
             reference = f" Reference: {result.reference_id}." if result.reference_id else ""
             logger.info("Leave request submitted", extra={"agent": "leave", "state": "submitted"})
+            if result.mocked:
+                return LeaveTurn(
+                    message=(
+                        "Mock demo result: no request was sent to ReqRes. "
+                        f"The simulated leave submission succeeded.{reference}"
+                    ),
+                    submitted=True,
+                )
             return LeaveTurn(
                 message=f"Your leave request was submitted successfully.{reference}",
                 submitted=True,

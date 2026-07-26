@@ -25,7 +25,7 @@ Authentication, durable state, distributed idempotency, production privacy contr
 - LangGraph's `StateGraph` provides actual request orchestration in `ConversationService._build_graph` in [app/services/conversation_service.py](../app/services/conversation_service.py).
 - LangChain supplies `Document`, `RecursiveCharacterTextSplitter`, prompt templates, embedding interfaces, and optional OpenAI adapters under [app/rag](../app/rag).
 - NumPy implements the small cosine vector index in `InMemoryVectorStore`.
-- `httpx.AsyncClient` implements the leave boundary in `HttpLeaveApiClient`.
+- `httpx.AsyncClient` implements the live leave boundary in `HttpLeaveApiClient`; `DemoLeaveApiClient` is the explicit offline rehearsal boundary.
 - Jinja2, vanilla JavaScript, and CSS keep the browser demo build-free in [app/templates/index.html](../app/templates/index.html) and [app/static](../app/static).
 
 ## 4. Request lifecycle
@@ -113,7 +113,7 @@ The SHA-256 request fingerprint prevents sequential confirmation replay in the s
 }
 ```
 
-`REQRES_API_KEY` is optional at startup and becomes `x-api-key` only when configured. `LEAVE_API_KEY` remains a compatibility alias. Automated tests inject a fake client or `httpx.MockTransport`; there is no production mock-success mode.
+`REQRES_API_KEY` is optional at startup and becomes `x-api-key` only when configured. `LEAVE_API_KEY` remains a compatibility alias. `DEMO_MODE=off` is the live default. The explicit `success` and `timeout` settings replace only the external client, display a page banner, and label assistant output as mocked. Automated tests also use injected clients and `httpx.MockTransport`; mock behavior is never described as a live ReqRes result.
 
 ## 12. Error handling
 

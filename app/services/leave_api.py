@@ -1,4 +1,5 @@
 import logging
+from datetime import UTC, datetime
 from typing import Protocol
 
 import httpx
@@ -11,6 +12,33 @@ logger = logging.getLogger(__name__)
 
 class LeaveApiClient(Protocol):
     async def submit(self, request: LeaveRequest) -> LeaveApiResult: ...
+
+
+class DemoLeaveApiClient:
+    """Deterministic external-boundary substitute for an explicitly labeled demo."""
+
+    def __init__(self, simulate_timeout: bool = False) -> None:
+        self._simulate_timeout = simulate_timeout
+
+    async def submit(self, request: LeaveRequest) -> LeaveApiResult:
+        del request
+        if self._simulate_timeout:
+            logger.info("Demo leave API simulated timeout", extra={"outcome": "demo_timeout"})
+            return LeaveApiResult(
+                success=False,
+                mocked=True,
+                error_message=(
+                    "Mock demo result: the leave service timed out. No request was sent to ReqRes."
+                ),
+            )
+        logger.info("Demo leave API simulated success", extra={"outcome": "demo_success"})
+        return LeaveApiResult(
+            success=True,
+            mocked=True,
+            status_code=201,
+            reference_id="DEMO-LEAVE-001",
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        )
 
 
 class _LeaveApiSuccess(BaseModel):

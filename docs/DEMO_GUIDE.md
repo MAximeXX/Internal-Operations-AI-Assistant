@@ -15,7 +15,7 @@ python -m uvicorn app.main:app
 
 Open <http://127.0.0.1:8000> and confirm `Invoke-RestMethod http://127.0.0.1:8000/health` returns `status: ok`. Use **New conversation** before the leave sequence.
 
-If no ReqRes key is available, plan to show an honest live failure and then run the explicitly mocked integration test described in step 8. Never call the mocked test a live submission.
+If no ReqRes key is available, set `DEMO_MODE=success` before startup and point out both the yellow banner and the assistant's no-ReqRes wording. Never call that result a live submission.
 
 ## 8-10 minute presentation
 
@@ -81,10 +81,11 @@ If no ReqRes key is available, plan to show an honest live failure and then run 
 - **Action:** Select **Confirm and submit**.
 - **Expected result with configured key:** One live POST returns a success/reference message. A second `confirm` states no duplicate was created.
 - **Expected result without key/service:** A friendly honest rejection/timeout appears; do not describe it as success.
-- **Backup:** Run the clearly mocked success test:
+- **Backup:** Restart the application in clearly labeled demo-success mode:
 
   ```powershell
-  python -m pytest tests/integration/test_web.py::test_final_demonstration_sequence_over_http -vv
+$env:DEMO_MODE="success"
+python -m uvicorn app.main:app --reload
   ```
 
   State explicitly: "This test injects `FakeLeaveApi`; it verifies application behavior and exactly-once timing, not live ReqRes availability."
@@ -125,7 +126,7 @@ If no ReqRes key is available, plan to show an honest live failure and then run 
 ## Recovery paths
 
 - **OpenAI unavailable:** set `LLM_PROVIDER=local`, clear `OPENAI_API_KEY`, and restart.
-- **ReqRes unavailable/key missing:** show the honest UI failure, then use the labeled mocked test for application success behavior.
+- **ReqRes unavailable/key missing:** use `DEMO_MODE=success` and explicitly point out the banner and mocked result; use `timeout` for the failure path.
 - **Port 8000 busy:** run `python -m uvicorn app.main:app --port 8010` and change the health URL.
 - **Stale browser state:** select **New conversation** for a fresh session identifier.
 - **Mermaid unavailable:** use the text dependency direction in `docs/ARCHITECTURE.md`.

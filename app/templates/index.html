@@ -18,6 +18,12 @@
         <button id="new-chat" class="secondary-button" type="button">New conversation</button>
       </header>
 
+      {% if demo_mode != "off" %}
+      <aside id="demo-mode-banner" class="demo-mode-banner" role="status">
+        Demo mode: leave submission is simulated locally ({{ demo_mode }}); no request is sent to ReqRes.
+      </aside>
+      {% endif %}
+
       <section id="messages" class="messages" aria-live="polite" aria-label="Conversation">
         <article class="message assistant-message">
           <div class="avatar" aria-hidden="true">AI</div>

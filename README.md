@@ -18,6 +18,7 @@ Employees need quick policy answers and a simple way to submit leave without nav
 - Async ReqRes submission with timeout, network, non-2xx, invalid JSON, and response-schema handling
 - Duplicate-confirmation protection and explicit leave states
 - Responsive chat UI with history, loading, disabled controls, evidence, confirmation actions, errors, and success feedback
+- Explicitly labeled deterministic demo modes for mocked leave success and timeout rehearsals
 - Offline unit and integration tests with fake model/API boundaries and a fixed clock
 
 ## Technology stack
@@ -89,6 +90,7 @@ Copy-Item .env.example .env
 | Variable | Default | Purpose |
 |---|---|---|
 | `APP_ENV` | `development` | Runtime environment label |
+| `DEMO_MODE` | `off` | `off`, `success`, or `timeout`; non-off values mock only leave submission and show a UI banner |
 | `LLM_PROVIDER` | `local` | `local` or `openai` |
 | `OPENAI_API_KEY` | empty | Required only for OpenAI mode |
 | `OPENAI_MODEL` | `gpt-4.1-mini` | Structured routing, extraction, and policy answer model |
@@ -111,7 +113,7 @@ LLM_PROVIDER=local
 OPENAI_API_KEY=
 ```
 
-It uses local intent/extraction rules, hashing embeddings, vector retrieval, and evidence restatement. It is a real local RAG path and does not simulate external leave success.
+It uses local intent/extraction rules, hashing embeddings, vector retrieval, and evidence restatement. It is a real local RAG path. Leave submission remains live unless a separately labeled `DEMO_MODE` is enabled.
 
 For optional provider-backed classification, extraction, embeddings, and grounded generation:
 
@@ -135,9 +137,30 @@ The current [ReqRes documentation](https://reqres.in/docs) requires `x-api-key`.
 
 ## Start the application
 
+### Default/live submission boundary
+
 ```powershell
+$env:DEMO_MODE="off"
 python -m uvicorn app.main:app --reload
 ```
+
+`DEMO_MODE=off` uses `HttpLeaveApiClient`. A successful live confirmation currently requires `REQRES_API_KEY`; failures are reported honestly.
+
+### Offline demo with deterministic mock success
+
+```powershell
+$env:DEMO_MODE="success"
+python -m uvicorn app.main:app --reload
+```
+
+### Offline demo with a simulated timeout
+
+```powershell
+$env:DEMO_MODE="timeout"
+python -m uvicorn app.main:app --reload
+```
+
+Both demo modes keep routing, RAG, extraction, validation, conversation state, confirmation, and duplicate protection real. They replace only the external leave API client. The page displays a yellow demo banner, and the final assistant result explicitly says that no request was sent to ReqRes. Stop the process or set `$env:DEMO_MODE="off"` before attempting a live submission.
 
 Open <http://127.0.0.1:8000>. Verify health with:
 
@@ -234,6 +257,7 @@ x-api-key: <only when configured>
 - Empty retrieval returns the policy-unavailable response; retrieval/generation failures return a retry-safe message.
 - Invalid email, date, or date order produces a targeted follow-up and blocks submission.
 - Timeout, network, non-2xx, invalid JSON, and invalid response fields produce friendly leave-service failures and a `failed` state.
+- Explicit demo success/timeout results state that the external boundary was mocked and that no ReqRes request occurred.
 - Unexpected server exceptions are logged internally and returned as a generic response without a stack trace.
 
 ## Security considerations
@@ -274,6 +298,7 @@ x-api-key: <only when configured>
 - [x] Explicit confirmation, correction, cancellation, and duplicate protection
 - [x] Async ReqRes client with optional key and complete boundary errors
 - [x] Loading/disabled controls and friendly success/failure states
+- [x] Visibly labeled offline demo success and timeout modes
 - [x] Offline unit and integration coverage
 - [x] Setup, specification, architecture, demo, validation, and Codex documentation
 - [x] Focused conventional Git history
@@ -281,12 +306,13 @@ x-api-key: <only when configured>
 
 ## Presentation instructions
 
-Use the timed [Presentation script](docs/PRESENTATION_SCRIPT.md), supported by the [Technical walkthrough](docs/TECHNICAL_WALKTHROUGH.md), [Interview Q&A](docs/INTERVIEW_QA.md), [Demo backup plan](docs/DEMO_BACKUP_PLAN.md), and [Submission checklist](docs/SUBMISSION_CHECKLIST.md). The longer [Demo guide](docs/DEMO_GUIDE.md) provides additional recovery and evaluator context.
+Use the timed [Presentation script](docs/PRESENTATION_SCRIPT.md), supported by the [Technical walkthrough](docs/TECHNICAL_WALKTHROUGH.md), [Interview Q&A](docs/INTERVIEW_QA.md), [Demo backup plan](docs/DEMO_BACKUP_PLAN.md), and [Submission checklist](docs/SUBMISSION_CHECKLIST.md). The [two-minute script](docs/TWO_MINUTE_DEMO.md) is the emergency version, while [clean-room validation](docs/CLEAN_ROOM_VALIDATION.md) records reproducibility evidence and the [human checklist](docs/HUMAN_FINAL_CHECKLIST.md) covers external checks.
 
-Keep `LLM_PROVIDER=local` for a reliable policy and workflow demo. For a clearly labeled mocked success path when ReqRes is unavailable, run:
+Keep `LLM_PROVIDER=local` for a reliable policy workflow. For a clearly labeled application-level mocked success when ReqRes is unavailable, run:
 
 ```powershell
-python -m pytest tests/integration/test_web.py::test_final_demonstration_sequence_over_http -vv
+$env:DEMO_MODE="success"
+python -m uvicorn app.main:app --reload
 ```
 
-That test injects a fake API client and must not be presented as a live external submission. The executed rehearsal record is in [Final validation](docs/FINAL_VALIDATION.md), and real commit evidence is mapped in the [Development timeline](docs/DEVELOPMENT_TIMELINE.md).
+Use `DEMO_MODE=timeout` to rehearse a labeled failure. Neither result is a live external submission. The executed rehearsal record is in [Final validation](docs/FINAL_VALIDATION.md), and real commit evidence is mapped in the [Development timeline](docs/DEVELOPMENT_TIMELINE.md).

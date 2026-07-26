@@ -43,6 +43,7 @@ class LeaveRequest(BaseModel):
 
 class LeaveApiResult(BaseModel):
     success: bool
+    mocked: bool = False
     status_code: int | None = None
     reference_id: str | None = None
     created_at: datetime | None = None

@@ -16,7 +16,8 @@ Maintain a demonstrable Internal Operations AI Assistant with two guarded workfl
 - `app/templates/`, `app/static/`: minimal browser chat
 - `data/hr_policy.md`: sole company-policy source
 - `tests/unit/`, `tests/integration/`: offline automated verification
-- `docs/`: architecture/specification, final validation, evaluator walkthrough/Q&A, presentation/backup materials, submission checklist, and Codex/development records
+- `docs/`: architecture/specification, clean-room/final validation, evaluator walkthrough/Q&A, presentation/backup materials, submission checklists, and Codex/development records
+- `SUBMISSION.md`: concise evaluator handoff and verified command summary
 
 ## Architecture boundaries
 
@@ -26,7 +27,7 @@ Maintain a demonstrable Internal Operations AI Assistant with two guarded workfl
 - Policy answers may use only retrieved `data/hr_policy.md` context. Insufficient evidence must produce the documented fallback, never an inferred policy.
 - Keep leave transitions explicit: `collecting`, `awaiting_confirmation`, `submitting`, `submitted`, `cancelled`, `failed`.
 - Never submit before explicit confirmation; confirmation replay must be idempotent within a session.
-- Local mode may deterministically route, extract, embed, retrieve, and restate evidence. It must never simulate external success.
+- Local LLM mode may deterministically route, extract, embed, retrieve, and restate evidence. External submission stays live unless `DEMO_MODE=success` or `DEMO_MODE=timeout` is explicitly selected and visibly labeled.
 
 ## Coding conventions
 
@@ -60,6 +61,7 @@ Use `python -m ruff format .` only when formatting changes are intended. Run foc
 - Keep `.env` ignored. Commit placeholders only in `.env.example`.
 - Never place keys, tokens, personal data, private keys, credentials, or real employee records in code, tests, docs, logs, screenshots, commits, or frontend assets.
 - `LLM_PROVIDER=local` is the credential-free default. OpenAI mode requires `OPENAI_API_KEY`.
+- `DEMO_MODE=off` is the default live boundary. `success` and `timeout` replace only the leave API client and must always be described as mocked.
 - Live ReqRes success currently requires `REQRES_API_KEY`; add `x-api-key` only when configured.
 - Do not stage virtual environments, caches, coverage, generated indexes, logs, or IDE files.
 

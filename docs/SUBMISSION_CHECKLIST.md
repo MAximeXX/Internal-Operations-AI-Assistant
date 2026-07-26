@@ -4,8 +4,8 @@ Validation date: 2026-07-26. `PASS` means Codex executed or inspected the corres
 
 | Item | Status | Evidence/action |
 |---|---|---|
-| Public GitHub or GitLab repository created | REQUIRES HUMAN CHECK | A Git remote exists, but public hosting/availability was not verified in this rehearsal. |
-| Repository visibility confirmed | REQUIRES HUMAN CHECK | Candidate must inspect the hosting platform while authenticated. |
+| Public GitHub or GitLab repository created | PASS | The configured GitHub URL returned the public repository page without sign-in on 2026-07-26. |
+| Repository visibility confirmed | PASS | GitHub labeled the repository `Public`; visibility must still be rechecked immediately before submission. |
 | Repository URL ready to submit | REQUIRES HUMAN CHECK | Candidate must copy and open the final remote URL from a logged-out/private browser session. |
 | README complete | PASS | Setup, architecture, features, providers, endpoints, examples, errors, security, limitations, checklist, and presentation links are present. |
 | AGENTS.md complete | PASS | Repository map, boundaries, commands, definition of done, secrets, and Git rules are present. |
@@ -17,6 +17,7 @@ Validation date: 2026-07-26. `PASS` means Codex executed or inspected the corres
 | Leave multi-turn flow works | PASS | Missing email, field persistence, summary, correction, cancellation, and fresh request were executed. |
 | Explicit confirmation works | PASS | Exact `Confirm.` regression invokes the injected client once after complete state only. |
 | External API integration works or is honestly documented | PASS | Async client payload/header/error behavior is tested; live ReqRes success remains explicitly unverified without a key. |
+| Offline evaluator demo is clearly labeled | PASS | `DEMO_MODE=success` and `timeout` replace only the external client; banner and result text state that no ReqRes request occurred. |
 | Loading indicator works | REQUIRES HUMAN CHECK | Implementation/static contract is tested; candidate should visually observe loading and disabled controls in the final browser rehearsal. |
 | Unit/integration tests pass | PASS | Final command/result is recorded in `FINAL_VALIDATION.md`. |
 | Linting and formatting pass | PASS | Final Ruff results are recorded in `FINAL_VALIDATION.md`. |

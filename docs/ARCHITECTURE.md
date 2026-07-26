@@ -17,8 +17,9 @@ flowchart LR
     Vector --> Corpus[(data/hr_policy.md)]
     Policy --> Generator[Local or OpenAI grounded generator]
     Leave --> Clock[Clock + validation]
-    Leave -->|explicit confirmation only| Client[HttpLeaveApiClient]
-    Client -->|POST /api/users| ReqRes[ReqRes]
+    Leave -->|explicit confirmation only| Client[Configured LeaveApiClient]
+    Client -->|DEMO_MODE=off: POST /api/users| ReqRes[ReqRes]
+    Client -->|DEMO_MODE=success/timeout| Demo[Explicitly labeled local simulation]
 ```
 
 This diagram reflects the code: FastAPI does not call agents directly; `ConversationService` owns the compiled graph, session load/save, and per-session lock. `IntentRouter` is a graph node dependency, and the two agents have separate data/tool boundaries.
@@ -105,9 +106,11 @@ State includes current intent, collected fields, missing fields, validation erro
 
 ## Configuration flow
 
-`pydantic-settings` reads defaults plus ignored local `.env` values into `Settings`. `create_app` constructs `ConversationService`, which constructs provider adapters and the policy index once during application startup. The settings object controls provider selection, models, policy path, timezone, leave URL, timeout, log level, and optional ReqRes key.
+`pydantic-settings` reads defaults plus ignored local `.env` values into `Settings`. `create_app` constructs `ConversationService`, which constructs provider adapters and the policy index once during application startup. The settings object controls provider selection, models, policy path, timezone, leave URL, timeout, log level, optional ReqRes key, and the explicit leave-boundary demo mode.
 
 `REQRES_API_KEY` is the preferred environment name; `LEAVE_API_KEY` is retained as a compatibility alias. Secret fields are excluded from settings repr output.
+
+`DEMO_MODE=off` constructs `HttpLeaveApiClient`. `success` or `timeout` constructs `DemoLeaveApiClient`, which never opens a network connection and marks its typed result as mocked. The template and assistant result both disclose this mode; routing, RAG, validation, state, confirmation, and idempotency remain unchanged.
 
 ## Error boundaries
 

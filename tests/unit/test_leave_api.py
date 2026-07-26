@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from app.models.leave import LeaveRequest
-from app.services.leave_api import HttpLeaveApiClient
+from app.services.leave_api import DemoLeaveApiClient, HttpLeaveApiClient
 
 URL = "https://reqres.in/api/users"
 REQUEST = LeaveRequest(
@@ -105,3 +105,20 @@ async def test_missing_expected_response_fields_are_failure(payload: dict[str, s
 
     assert result.success is False
     assert "invalid response" in result.error_message
+
+
+async def test_demo_leave_client_labels_success_without_network() -> None:
+    result = await DemoLeaveApiClient().submit(REQUEST)
+
+    assert result.success is True
+    assert result.mocked is True
+    assert result.reference_id == "DEMO-LEAVE-001"
+
+
+async def test_demo_leave_client_can_simulate_timeout() -> None:
+    result = await DemoLeaveApiClient(simulate_timeout=True).submit(REQUEST)
+
+    assert result.success is False
+    assert result.mocked is True
+    assert "Mock demo result" in result.error_message
+    assert "No request was sent to ReqRes" in result.error_message

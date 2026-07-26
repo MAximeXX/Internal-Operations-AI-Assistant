@@ -45,7 +45,7 @@ These are summaries of the actual prompts, not invented post-hoc prompts.
 - Treat unsupported-topic evidence separately from similarity so maternity leave cannot inherit annual-leave text.
 - Serialize turns per session and fingerprint submitted payloads to protect confirmation replay.
 - Inject the session store, clock, retriever/generator, extractor, API client, and HTTP transport for tests.
-- Report external failures honestly; no production mock-success fallback exists.
+- Report external failures honestly; any evaluator demo client must be explicitly selected and visibly labeled rather than acting as a silent production fallback.
 - Support the current ReqRes `x-api-key` requirement through `REQRES_API_KEY` without changing the assignment payload.
 
 ## Milestones and real Git commits

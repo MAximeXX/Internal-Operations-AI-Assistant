@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "test", "production"] = "development"
+    demo_mode: Literal["off", "success", "timeout"] = "off"
     llm_provider: Literal["local", "openai"] = "local"
     openai_api_key: str | None = Field(default=None, repr=False)
     openai_model: str = "gpt-4.1-mini"

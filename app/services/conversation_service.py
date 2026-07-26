@@ -18,7 +18,7 @@ from app.core.config import Settings
 from app.models.chat import ChatResponse, Intent, IntentDecision
 from app.rag.factory import build_policy_agent
 from app.services.clock import SystemClock
-from app.services.leave_api import HttpLeaveApiClient, LeaveApiClient
+from app.services.leave_api import DemoLeaveApiClient, HttpLeaveApiClient, LeaveApiClient
 
 logger = logging.getLogger(__name__)
 
@@ -144,11 +144,16 @@ def build_conversation_service(
         extractor = FallbackLeaveExtractor(OpenAILeaveExtractor(settings), local_extractor)
     else:
         extractor = local_extractor
-    api_client = leave_api_client or HttpLeaveApiClient(
-        settings.leave_api_url,
-        settings.request_timeout_seconds,
-        api_key=settings.leave_api_key,
-    )
+    if leave_api_client is not None:
+        api_client = leave_api_client
+    elif settings.demo_mode != "off":
+        api_client = DemoLeaveApiClient(simulate_timeout=settings.demo_mode == "timeout")
+    else:
+        api_client = HttpLeaveApiClient(
+            settings.leave_api_url,
+            settings.request_timeout_seconds,
+            api_key=settings.leave_api_key,
+        )
     leave_agent = LeaveAgent(extractor, api_client, SystemClock(), settings.timezone)
     return ConversationService(
         build_intent_router(settings),

@@ -1,15 +1,15 @@
 # Demo Backup Plan
 
-Use this plan during rehearsal and presentation. A fake/injected client verifies application behavior only; it must never be described as a live ReqRes result.
+Use this plan during rehearsal and presentation. `DEMO_MODE=success` or `timeout` replaces only the external client and is labeled in both the page and assistant result; it must never be described as a live ReqRes result.
 
 ## No internet connection
 
 - **Symptom:** Hosted documentation, OpenAI, or ReqRes cannot be reached.
 - **Likely cause:** Wi-Fi, proxy, DNS, or venue network failure.
 - **Quick diagnostic:** `Test-NetConnection reqres.in -Port 443`
-- **Recovery:** Keep `LLM_PROVIDER=local`; restart the app and demonstrate RAG plus leave collection/correction/cancellation without network.
-- **Tell the interviewer:** "The default policy and extraction path is deliberately offline. I will demonstrate the external boundary with its labeled injected integration test."
-- **Fallback available:** Yes—local mode and mocked success/timeout tests. Mocked output is not a live call.
+- **Recovery:** Keep `LLM_PROVIDER=local`, set `DEMO_MODE=success`, and restart the app.
+- **Tell the interviewer:** "The policy path is local and the yellow banner identifies the leave result as mocked; no external request is being claimed."
+- **Fallback available:** Yes—local provider mode plus the visibly labeled demo success/timeout clients.
 
 ## LLM API unavailable
 
@@ -25,18 +25,18 @@ Use this plan during rehearsal and presentation. A fake/injected client verifies
 - **Symptom:** ReqRes returns 401/403 or OpenAI rejects authentication.
 - **Likely cause:** Missing, expired, revoked, or incorrectly copied key.
 - **Quick diagnostic:** Confirm the relevant variable name exists in ignored `.env` without echoing its value: `Test-Path .env`; inspect only the provider's status/error classification in logs.
-- **Recovery:** Use an authorized replacement key if permitted, otherwise remove it and demonstrate the honest failure plus labeled mock test.
-- **Tell the interviewer:** "I will not expose or improvise a credential. The application reports the real rejection; this next test is an injected boundary check."
-- **Fallback available:** Yes—mocked API test. Never display the key or claim mock success is live.
+- **Recovery:** Use an authorized replacement key if permitted; otherwise remove it and restart with `DEMO_MODE=success`.
+- **Tell the interviewer:** "I will not expose or improvise a credential. The banner and response identify this next result as a local simulation."
+- **Fallback available:** Yes—explicit demo mode. Never display the key or claim mock success is live.
 
 ## ReqRes unavailable
 
 - **Symptom:** Confirmation returns timeout, unreachable, or rejection message.
 - **Likely cause:** Hosted service outage, DNS/proxy issue, rate limiting, or current ReqRes key requirement.
 - **Quick diagnostic:** `Test-NetConnection reqres.in -Port 443` and review the structured outcome (`timeout`, `network_error`, or HTTP status) without dumping provider bodies.
-- **Recovery:** Show the honest UI failure, then run the exact success and timeout integration tests.
-- **Tell the interviewer:** "The live dependency is unavailable. The app did not fake success; the injected test verifies payload timing and exactly-once behavior."
-- **Fallback available:** Yes—`test_final_demonstration_sequence_over_http` and the timeout test.
+- **Recovery:** Set `DEMO_MODE=success` for a labeled submission result or `timeout` for the labeled failure path, then restart.
+- **Tell the interviewer:** "The live dependency is unavailable. This result is visibly simulated; the real HTTP client remains covered by isolated transport tests."
+- **Fallback available:** Yes—application demo modes plus the real-client transport tests.
 
 ## Vector store initialization failure
 

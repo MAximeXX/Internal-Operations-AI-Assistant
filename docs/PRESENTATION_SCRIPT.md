@@ -1,6 +1,6 @@
 # Eight-Minute Presentation Script
 
-Use `LLM_PROVIDER=local` for the repeatable RAG and leave-collection path. If ReqRes credentials are unavailable, label the injected success test as mocked and show the honest live failure separately.
+Use `LLM_PROVIDER=local` for the repeatable RAG and leave-collection path. If ReqRes credentials are unavailable, use the visibly labeled `DEMO_MODE=success` path and never describe it as a live external result.
 
 ## 0:00-0:45 — Business problem and scope
 
@@ -59,7 +59,7 @@ Use `LLM_PROVIDER=local` for the repeatable RAG and leave-collection path. If Re
 - **Expected result with live key:** One submission result; the second turn says no duplicate was created.
 - **File to open:** [app/agents/leave_commands.py](../app/agents/leave_commands.py), `LeaveAgent._confirm`, and [app/services/leave_api.py](../app/services/leave_api.py).
 - **Possible follow-up:** "Is idempotency production-safe?" Answer: only within one session/process; production needs a durable downstream idempotency key.
-- **Backup:** Run the labeled mocked HTTP demonstration test and show its `len(api.calls) == 1` assertion. Never call it a live ReqRes result.
+- **Backup:** Restart with `$env:DEMO_MODE="success"`, point out the yellow banner, and show the explicitly mocked result plus duplicate protection. Never call it a live ReqRes result.
 
 ## 5:15-5:45 — Failure handling
 

@@ -52,7 +52,7 @@ The supplied corpus contains exactly these supported facts:
 
 ## Non-functional requirements
 
-- **Reliability:** typed boundaries, bounded timeouts, explicit transitions, per-session locks, no fake success.
+- **Reliability:** typed boundaries, bounded timeouts, explicit transitions, per-session locks, and no unlabeled fake success.
 - **Grounding:** policy claims require retrieved evidence from the supplied file.
 - **Security:** secret-safe settings/logging and confirmation before personal-data transmission.
 - **Maintainability:** focused modules and replaceable provider, retriever, state, clock, and API interfaces.
@@ -121,6 +121,7 @@ sequenceDiagram
 | `PolicyAgent` | Retrieve, evidence-gate, generate, and cite | Use general knowledge as company policy |
 | `LeaveAgent` | Extract/merge, validate, transition, confirm, cancel, submit | Submit before explicit confirmation |
 | `HttpLeaveApiClient` | Map and POST payload; normalize remote failures | Own conversation state or UI text flow |
+| `DemoLeaveApiClient` | Return deterministic, explicitly mocked success/timeout results without network I/O | Present a result as live or bypass confirmation |
 | `ConversationService` | Lock/load/run/save one session turn | Contain HTTP/template logic |
 
 ## Intent-routing logic
@@ -261,6 +262,8 @@ x-api-key: <REQRES_API_KEY, only when configured>
 
 The assignment payload is unchanged. A successful response must be 2xx JSON containing string `id` and parseable `createdAt`. Current ReqRes documentation requires an API key for hosted requests; `LEAVE_API_KEY` remains a legacy settings alias.
 
+For an offline evaluator rehearsal, `DEMO_MODE=success` or `timeout` replaces only the external client. `LeaveApiResult.mocked` drives explicit assistant wording, and the web page displays a demo banner. `DEMO_MODE=off` is the default and always uses the real HTTP boundary.
+
 ## Error-handling strategy
 
 | Boundary/failure | Behavior |
@@ -276,6 +279,7 @@ The assignment payload is unchanged. A successful response must be 2xx JSON cont
 | Timeout/network error | Friendly retry message; `failed` state |
 | Non-2xx | Honest rejection; no provider body exposed |
 | Invalid JSON/missing response fields | Invalid-response message; `failed` state |
+| Explicit demo success/timeout | Deterministic mocked result labeled in both UI banner and assistant text; no network request |
 | Unexpected exception | Generic HTTP 500 response plus internal structured log |
 
 ## Security considerations
