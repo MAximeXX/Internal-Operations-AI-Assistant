@@ -159,8 +159,8 @@ async def test_confirmation_submits_once() -> None:
         state,
     )
 
-    first = await agent.handle("confirm", state)
-    second = await agent.handle("confirm", state)
+    first = await agent.handle("Confirm.", state)
+    second = await agent.handle("Confirm.", state)
 
     assert first.submitted is True
     assert second.submitted is True
@@ -176,7 +176,7 @@ async def test_cancellation_does_not_submit() -> None:
         state,
     )
 
-    turn = await agent.handle("cancel", state)
+    turn = await agent.handle("Cancel this request.", state)
 
     assert turn.cancelled is True
     assert state.submission_status == LeaveStatus.CANCELLED

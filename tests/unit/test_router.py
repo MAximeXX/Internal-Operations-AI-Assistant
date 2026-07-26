@@ -1,6 +1,7 @@
 from app.agents.router import IntentRouter
 from app.agents.state import ConversationState
 from app.models.chat import Intent
+from app.models.leave import LeaveStatus
 
 
 class FailingClassifier:
@@ -40,5 +41,16 @@ async def test_classifier_failure_uses_deterministic_fallback() -> None:
     decision = await IntentRouter(FailingClassifier()).route(
         "I want to apply for sick leave", ConversationState()
     )
+
+    assert decision.intent == Intent.LEAVE
+
+
+async def test_punctuated_duplicate_confirmation_returns_to_leave_workflow() -> None:
+    state = ConversationState(
+        current_intent=Intent.LEAVE,
+        submission_status=LeaveStatus.SUBMITTED,
+    )
+
+    decision = await IntentRouter().route("Confirm.", state)
 
     assert decision.intent == Intent.LEAVE

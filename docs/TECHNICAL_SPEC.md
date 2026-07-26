@@ -172,6 +172,7 @@ The external payload is derived by `LeaveRequest.api_payload()` so routes and UI
 - New non-null values replace only their matching existing fields.
 - Invalid corrected dates clear that date and produce a targeted error rather than silently retaining stale data.
 - Relative parsing receives the current time from `Clock`; tests inject `2026-07-21 12:00` and assert Sydney-time normalization.
+- Confirmation/cancellation text is normalized separately from extraction so punctuation such as `Confirm.` is accepted without altering field content.
 - Pydantic performs final email and date-order validation before construction of the submission request.
 
 ## Conversation state model

@@ -15,11 +15,12 @@ No sub-agents were used for this work. Codex used local file inspection, Git, Py
 
 ## Representative prompts actually used
 
-The user provided three major task descriptions:
+The user provided four major task descriptions:
 
 1. Initial build: read the assignment/repository, create `AGENTS.md` first, propose a four-hour plan, then implement policy RAG, leave automation, web chat, tests, and setup documentation with the requested Python stack.
 2. Workflow hardening: validate RAG and leave automation end to end, add failure/edge coverage, inspect the UI, run quality checks, and create a focused commit.
 3. Delivery readiness: audit every mandatory requirement, execute the exact demonstration sequence, finish evaluator documentation, verify security/cleanup, and create one final commit without pushing.
+4. Evaluator rehearsal: review the project skeptically, challenge RAG/orchestration/documentation claims, execute twelve exact scenarios, fix only critical defects, and prepare technical/interview/presentation/backup evidence.
 
 These are summaries of the actual prompts, not invented post-hoc prompts.
 
@@ -59,8 +60,9 @@ These are summaries of the actual prompts, not invented post-hoc prompts.
 | `2a1eb67` | `fix: harden routing and leave API boundaries` |
 | `6284541` | `docs: add architecture setup and demo guidance` |
 | `c4ad141` | `test: harden RAG and leave automation workflows` |
+| `fae8f1a` | `fix: complete assignment validation and delivery readiness` |
 
-The delivery-readiness changes are intentionally collected into the final focused commit requested by the user; its result is visible in `git log` after completion.
+The evaluator-rehearsal changes are intentionally collected into one focused final commit after verification rather than backfilling fake historical milestones.
 
 ## Tests and verification performed by Codex
 

@@ -6,6 +6,7 @@ import dateparser
 from dateparser.search import search_dates
 from pydantic import EmailStr, TypeAdapter, ValidationError
 
+from app.agents.leave_commands import is_cancellation, is_confirmation
 from app.agents.leave_extractor import LeaveExtractor
 from app.agents.state import ConversationState
 from app.models.chat import Intent
@@ -22,8 +23,6 @@ FIELD_LABELS = {
     "start_date": "start date",
     "end_date": "end date",
 }
-CONFIRMATIONS = {"confirm", "confirm request", "yes, confirm", "submit", "submit request"}
-CANCELLATIONS = {"cancel", "cancel request", "never mind", "nevermind", "no, cancel"}
 
 
 class LeaveAgent:
@@ -40,13 +39,12 @@ class LeaveAgent:
         self._timezone = timezone
 
     async def handle(self, message: str, state: ConversationState) -> LeaveTurn:
-        normalized = " ".join(message.lower().strip().split())
         state.current_intent = Intent.LEAVE
 
-        if normalized in CONFIRMATIONS:
+        if is_confirmation(message):
             return await self._confirm(state)
 
-        if normalized in CANCELLATIONS:
+        if is_cancellation(message):
             if state.submission_status == LeaveStatus.SUBMITTED:
                 return LeaveTurn(
                     message="That leave request was already submitted and cannot be cancelled.",

@@ -5,6 +5,7 @@ from typing import Protocol
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
 
+from app.agents.leave_commands import is_confirmation
 from app.agents.state import ConversationState
 from app.core.config import Settings
 from app.models.chat import Intent, IntentDecision
@@ -40,7 +41,6 @@ class IntentRouter:
         self._classifier = classifier
 
     async def route(self, message: str, state: ConversationState) -> IntentDecision:
-        normalized = " ".join(message.lower().strip().split())
         if state.current_intent == Intent.LEAVE and state.submission_status in {
             LeaveStatus.COLLECTING,
             LeaveStatus.AWAITING_CONFIRMATION,
@@ -50,7 +50,7 @@ class IntentRouter:
         if (
             state.current_intent == Intent.LEAVE
             and state.submission_status == LeaveStatus.SUBMITTED
-            and normalized in {"confirm", "confirm request", "submit", "submit request"}
+            and is_confirmation(message)
         ):
             return IntentDecision(intent=Intent.LEAVE, reason="Duplicate confirmation check")
 

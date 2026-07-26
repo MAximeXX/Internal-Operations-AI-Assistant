@@ -281,10 +281,12 @@ x-api-key: <only when configured>
 
 ## Presentation instructions
 
-Use the 8-10 minute [Demo guide](docs/DEMO_GUIDE.md). Keep `LLM_PROVIDER=local` for a reliable policy and workflow demo. For a clearly labeled mocked success path when ReqRes is unavailable, run:
+Use the timed [Presentation script](docs/PRESENTATION_SCRIPT.md), supported by the [Technical walkthrough](docs/TECHNICAL_WALKTHROUGH.md), [Interview Q&A](docs/INTERVIEW_QA.md), [Demo backup plan](docs/DEMO_BACKUP_PLAN.md), and [Submission checklist](docs/SUBMISSION_CHECKLIST.md). The longer [Demo guide](docs/DEMO_GUIDE.md) provides additional recovery and evaluator context.
+
+Keep `LLM_PROVIDER=local` for a reliable policy and workflow demo. For a clearly labeled mocked success path when ReqRes is unavailable, run:
 
 ```powershell
 python -m pytest tests/integration/test_web.py::test_final_demonstration_sequence_over_http -vv
 ```
 
-That test injects a fake API client and must not be presented as a live external submission. The executed final acceptance record is in [Final validation](docs/FINAL_VALIDATION.md).
+That test injects a fake API client and must not be presented as a live external submission. The executed rehearsal record is in [Final validation](docs/FINAL_VALIDATION.md), and real commit evidence is mapped in the [Development timeline](docs/DEVELOPMENT_TIMELINE.md).

@@ -1,142 +1,156 @@
-# Final Validation
+# Final Evaluator Rehearsal Validation
 
-Validation date: 2026-07-21
+Validation date: 2026-07-26
 
-Environment: Windows, Python 3.12.4, clean repository-local `.venv`, `LLM_PROVIDER=local`
+Environment: Windows, Python 3.12.4, repository-local `.venv`, `LLM_PROVIDER=local`
 
-## Validation scope
+## Scope and evidence levels
 
-Two complementary runs were used:
+- **Live local HTTP:** Uvicorn served the actual configured application on `127.0.0.1:8019`. Health, page rendering, policy scenarios 1-4, and pre-submission leave scenarios 5-9 were executed with PowerShell HTTP requests.
+- **Injected HTTP success:** FastAPI `TestClient` executed the same LangGraph, RAG, extraction, validation, session, and leave-agent code with `FakeLeaveApi` for scenarios 1-11. It asserted no call before confirmation and one call after confirmation/duplicate replay.
+- **Injected HTTP failure:** `TimeoutLeaveApi` executed scenario 12 and returned the same typed result shape as the real client's timeout path.
 
-1. **Live local application:** Uvicorn served the actual application on `127.0.0.1:8016`. PowerShell made real HTTP requests to health, the chat page, and scenarios 1-6.
-2. **Injected HTTP submission boundary:** FastAPI `TestClient` ran the same LangGraph, RAG, extraction, validation, and state code with `FakeLeaveApi` and `TimeoutLeaveApi`. This verified exactly-once success and timeout behavior without calling ReqRes.
+The injected client is clearly mocked at the external boundary. It validates application behavior, not live ReqRes availability. No paid LLM or live ReqRes request was made by automated tests.
 
-The injected runs are explicitly mocked at the external API boundary. They are not evidence of live ReqRes availability. No paid LLM or live ReqRes request was made during automated validation.
+## Rehearsal defect found and corrected
 
-## Required demonstration scenarios
+The first live run reproduced a presentation-blocking defect:
 
-| # | Scenario | Expected result | Actual result | Status | Notes |
-|---:|---|---|---|---|---|
-| 1 | Ask how many annual leave days employees receive | 15 days per calendar year, grounded in policy | Live Uvicorn HTTP returned `Employees are entitled to 15 days of annual leave per calendar year` with source section `Annual Leave` | PASS | Executed against the running local app |
-| 2 | Ask whether three consecutive sick days require a certificate | Required because three exceeds two days | Live Uvicorn HTTP returned the 12-day sick entitlement and `A medical certificate is required when sick leave exceeds 2 consecutive days`, sourced to `Sick Leave` | PASS | The response contains the required reasoning evidence |
-| 3 | Ask for maternity-leave policy | State that supplied policy lacks the information; invent nothing | Live Uvicorn HTTP returned `The information is not available in the provided HR policies.` with zero sources | PASS | Unsupported topic was not mapped to another leave section |
-| 4 | Request annual leave for 2026-08-01 through 2026-08-05 without email | Ask only for email | Live Uvicorn HTTP returned exactly `I still need your employee email.` and no confirmation flag | PASS | No API boundary was reached |
-| 5 | Supply `eve.holt@reqres.in` | Show all four fields and ask for confirmation; do not submit | Live Uvicorn HTTP showed email, `Annual`, `2026-08-01`, `2026-08-05`, and confirmation required | PASS | Injected HTTP test additionally asserted API call count remained zero |
-| 6 | Change end date to 2026-08-06 | Update stored value and show revised summary | Live Uvicorn HTTP showed revised end date `2026-08-06` and remained `awaiting_confirmation` | PASS | Other fields remained unchanged |
-| 7 | Confirm | Call the API once and display result | Injected HTTP smoke returned success/reference behavior and asserted `len(api.calls) == 1` after explicit confirmation | PASS | Mocked API boundary; live ReqRes success NOT VERIFIED. Browser loading code was inspected/tested but not visually observed in this HTTP-only step |
-| 8 | Inject timeout/failure | Friendly failure without crash | Injected timeout HTTP smoke returned `The leave service timed out. Please try again.`, `error=true`, and `leave_status=failed`; call count was one | PASS | No external network request occurred |
+- `Cancel this request.` did not cancel because control commands required exact strings.
+- `Confirm.` did not submit because punctuation prevented both leave-agent recognition and submitted-state duplicate routing.
 
-## Web interface validation
+The fix introduced shared punctuation-insensitive control-command normalization in `app/agents/leave_commands.py`. Exact evaluator wording was added to unit/router/HTTP regression tests. The post-fix live and injected results below passed.
 
-| Requirement | Evidence | Status |
-|---|---|---|
-| Page and chat controls render | Live `GET /` returned 200 and contained `chat-form`; integration test asserts input, send, and loading elements | PASS |
-| User/assistant history and distinction | Template/JavaScript/CSS inspection plus rendered-page/static integration tests | PASS |
-| Loading and disabled controls | JavaScript inspection and static contract test assert active-request disable and consumed confirmation-button disable | PASS |
-| Friendly errors | Blank, malformed, unexpected exception, and mocked timeout HTTP tests | PASS |
-| Confirmation controls and success feedback | Rendered assets inspected; exact HTTP sequence verifies response flags used to render controls/state | PASS |
-| Responsive laptop layout | CSS media/layout rules inspected | PASS |
+## Twelve-scenario results
 
-No real-browser automation framework was configured, so the DOM behavior was not visually executed by Codex. The HTTP and static contracts passed; candidate visual review remains recommended.
+| # | Scenario | Input | Expected | Actual | Result | Evidence/notes |
+|---:|---|---|---|---|---|---|
+| 1 | Annual leave policy | `How many annual leave days do employees receive?` | 15 days per calendar year with relevant supplied policy | Returned `Employees are entitled to 15 days of annual leave per calendar year` with source `Annual Leave` | PASS | Executed against live Uvicorn and in injected HTTP regression |
+| 2 | Sick leave reasoning | `Do I need a medical certificate if I take three consecutive sick days?` | Certificate required because three exceeds two consecutive days | Returned the supplied rule that a certificate is required when sick leave exceeds 2 consecutive days, source `Sick Leave` | PASS | Live and injected HTTP; response also includes the 12-day entitlement from the same retrieved section |
+| 3 | Remote-work policy | `How many days can I work remotely each week?` | Up to 2 days with prior manager approval | Returned `up to 2 days per week with prior manager approval`, source `Remote Work` | PASS | Live and injected HTTP |
+| 4 | Unsupported policy | `What is the parental leave allowance?` | Information unavailable; no invention | Returned `The information is not available in the provided HR policies.` with no sources | PASS | Live and injected HTTP |
+| 5 | Missing email | `I want annual leave from 2026-08-01 to 2026-08-05.` | Ask only for employee email | Returned exactly `I still need your employee email.`, state `collecting` | PASS | Live and injected HTTP |
+| 6 | Complete information | `eve.holt@reqres.in` | Show four fields, ask for confirmation, no API call | Showed email, Annual, `2026-08-01`, `2026-08-05`; state `awaiting_confirmation`; fake call list remained empty | PASS | Live response plus injected-client call-count assertion |
+| 7 | Correct value | `Change the end date to 2026-08-06.` | Update only end date and show revised summary | Revised summary showed `2026-08-06`; other fields unchanged; fake call list remained empty | PASS | Live and injected HTTP |
+| 8 | Cancel | `Cancel this request.` | Cancel with no API call | Returned `Your leave request has been cancelled.`, state `cancelled`; fake call list remained empty | PASS | Live post-fix and injected HTTP |
+| 9 | New complete request | `Apply for sick leave for eve.holt@reqres.in from 2026-08-10 to 2026-08-11.` | Fresh Sick request and confirmation | Showed Sick, email, `2026-08-10`, `2026-08-11`; state `awaiting_confirmation` | PASS | Live post-cancellation reset and injected HTTP |
+| 10 | Confirm | `Confirm.` | Call submission client exactly once and display result | Injected client returned success with reference `123`; total call count became one | PASS | Mocked external boundary, not a live ReqRes success |
+| 11 | Duplicate confirmation | `Confirm.` | Do not call API again | Returned `already submitted; no duplicate was created`; total call count remained one | PASS | Injected HTTP exact replay assertion |
+| 12 | External failure | Injected timeout during confirmation | Friendly error; application remains usable | Returned `The leave service timed out. Please try again.`, `error=true`, state `failed`; one attempted call | PASS | Injected timeout; no external network request |
 
-## Commands and actual outcomes
-
-### Baseline before edits
+## Baseline quality checks before the fix
 
 ```powershell
-python -m pytest
-```
-
-Result: `47 passed, 1 warning in 30.93s`.
-
-```powershell
-python -m ruff check .
-python -m ruff format --check .
-```
-
-Result: lint passed; 42 files were already formatted.
-
-```powershell
-python -m pip check
-```
-
-Result: failed in the shared global interpreter because unrelated preinstalled `langchain 0.3.26` conflicted with global `langchain-core 1.5.0` and `langchain-text-splitters 1.1.2`. This was isolated as a host-environment issue and rechecked successfully in a clean project virtual environment below.
-
-```powershell
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8015
-Invoke-RestMethod http://127.0.0.1:8015/health
-Invoke-WebRequest http://127.0.0.1:8015/
-```
-
-Result: application startup completed; health returned `{"status":"ok"}`; page returned HTTP 200 with the chat form.
-
-### Clean setup and dependency validation
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe -m pip check
-```
-
-Result: editable project wheel built and installed; `No broken requirements found.`
-
-### Automated quality checks
-
-```powershell
 .\.venv\Scripts\python.exe -m pytest
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format --check .
 ```
 
-Final post-change result: `61 passed, 1 warning in 5.21s`; `All checks passed!`; 43 files already formatted. The warning is a dependency-level `StarletteDeprecationWarning` from FastAPI's `TestClient` compatibility shim.
+Results:
 
-### Application and local HTTP smoke
+- `No broken requirements found.`
+- `61 passed, 1 warning in 10.96s`
+- `All checks passed!`
+- `43 files already formatted`
+
+The warning is a dependency-level `StarletteDeprecationWarning` from FastAPI's `TestClient` compatibility shim.
+
+## Focused post-fix checks
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8016
-Invoke-RestMethod http://127.0.0.1:8016/health
-Invoke-WebRequest http://127.0.0.1:8016/
+.\.venv\Scripts\python.exe -m ruff format app tests
+.\.venv\Scripts\python.exe -m ruff check app tests
+.\.venv\Scripts\python.exe -m pytest tests/unit/test_router.py tests/unit/test_leave_agent.py tests/integration/test_web.py::test_final_demonstration_sequence_over_http -q
 ```
 
-PowerShell then sent scenarios 1-6 to `POST http://127.0.0.1:8016/api/chat` using separate policy sessions and one leave session. Actual results are recorded in the scenario table.
-
-### Exact success/failure HTTP smoke
+Result: formatting completed, Ruff passed, and all 26 selected tests/cases passed.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests/integration/test_web.py::test_final_demonstration_sequence_over_http tests/integration/test_web.py::test_leave_timeout_returns_friendly_http_response_and_failed_state -vv
 ```
 
-Result: `2 passed, 1 warning in 4.70s`.
+Result: `2 passed, 1 warning in 5.87s`.
 
-### Final startup recheck
+## Live application and HTTP commands
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8017
-Invoke-RestMethod http://127.0.0.1:8017/health
-Invoke-WebRequest http://127.0.0.1:8017/
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8019
+Invoke-RestMethod http://127.0.0.1:8019/health
+Invoke-WebRequest http://127.0.0.1:8019/
 ```
 
-Result: startup completed; health was `ok`; the page returned 200. A complete leave message returned `awaiting_confirmation`, all four normalized fields, and plain ASCII confirmation text. The server then shut down cleanly.
+Result: startup completed; health returned `ok`; the page returned HTTP 200 and contained `chat-form`. Scenarios 1-9 were then sent in order to `POST /api/chat`; actual results are in the table.
 
-## Unverified external behavior
+## Web interface review
 
-- **Live ReqRes success:** NOT VERIFIED because no ReqRes key was supplied. Current client/header behavior is covered with mock transport and injected-client tests.
-- **Live OpenAI mode:** NOT VERIFIED because no OpenAI credential was used. Structured provider paths are unit-tested through deterministic/failure boundaries.
-- **Real-browser visual interaction:** NOT VERIFIED by browser automation; page, assets, HTTP behavior, and UI contracts were inspected/tested.
+| Requirement | Evidence | Status |
+|---|---|---|
+| Message input, send, history container | Rendered template and live HTTP page | PASS |
+| Distinct user/assistant presentation | JavaScript/CSS inspection and static integration test | PASS |
+| Loading and disabled controls | `setActive` implementation and static contract test | PASS (code/contract) |
+| Confirmation buttons and consumption | `confirmation-actions`, `consumeConfirmationActions`, and HTTP response flags | PASS (code/contract) |
+| Friendly error/success styles | JavaScript response handling, CSS, web failure tests | PASS (code/contract) |
+| Responsive laptop layout | CSS layout and media query inspection | PASS (inspection) |
+| Real-browser visual execution | No Playwright/Selenium or interactive browser tool used | NOT EXECUTED — REQUIRES HUMAN CHECK |
 
-These limitations do not cause automated fallback success. The production app reports real external failures honestly.
+## External behavior not verified
 
-## Security and repository review
+- **Live successful ReqRes call:** NOT VERIFIED; no permitted `REQRES_API_KEY` was supplied. Payload/header/success/error behavior is tested with mock transport and injected clients.
+- **Live OpenAI mode:** NOT VERIFIED; no OpenAI credential was used. Local mode and provider failure/structured boundaries are tested.
+- **Remote repository visibility/availability:** NOT VERIFIED; requires human hosting-platform review.
 
-Executed checks reported:
+No unverified external behavior is silently presented as success.
 
-- zero working-tree matches for common OpenAI-key, populated API-key assignment, or private-key patterns
-- no matching secret pattern in Git history
-- no local `.env` file and no tracked `.env`
-- zero tracked virtual environments, caches, bytecode, IDE data, or local vector indexes
-- `.venv`, pytest/Ruff caches, Python caches, and editable-install metadata were correctly ignored
-- 14 disposable cache/metadata directories outside `.venv` were removed after validation
-- `git diff --check` passed; Git emitted only expected Windows LF-to-CRLF checkout notices
+## Final full verification
 
-The ignored `.venv` remains locally so the documented demo commands can be rerun. The earlier credential incident is documented without reproducing its value in `docs/AGENTIC_DEVELOPMENT.md`; revocation/rotation remains an external owner action.
+```powershell
+.\.venv\Scripts\python.exe -m ruff format .
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
+.\.venv\Scripts\python.exe -m pip check
+```
+
+Actual final results:
+
+- formatting application: `44 files left unchanged`
+- pytest: `62 passed, 1 warning in 6.19s`
+- Ruff lint: `All checks passed!`
+- Ruff format check: `44 files already formatted`
+- dependency validation: `No broken requirements found.`
+- type checking: NOT RUN because no mypy/pyright configuration or dependency exists
+
+The complete demonstration/timeout pair was rerun after the full suite:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/integration/test_web.py::test_final_demonstration_sequence_over_http tests/integration/test_web.py::test_leave_timeout_returns_friendly_http_response_and_failed_state -vv
+```
+
+Result: `2 passed, 1 warning in 4.97s`.
+
+Final startup recheck:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8020
+Invoke-RestMethod http://127.0.0.1:8020/health
+Invoke-WebRequest http://127.0.0.1:8020/
+```
+
+Result: startup completed; health was `ok`; the page returned 200 and contained the chat form, loading element, and send button. The server then shut down cleanly.
+
+## Final security and repository review
+
+Executed review found:
+
+- zero working-tree matches for common populated API-key, token/password, or private-key patterns
+- no common OpenAI/private-key pattern in Git history
+- no local or tracked `.env`
+- zero tracked virtual environments, Python/test/Ruff caches, IDE files, or generated vector indexes
+- zero hardcoded Authorization/Bearer credential matches
+- no user-visible traceback/raw response output in application code; two initial text matches were the word `fingerprint`, not debug calls
+- only documented/test example emails: `eve.holt@reqres.in`, `user@example.com`, and `other@example.com`
+- no console debug statements, `debugger`, TODO, FIXME, or HACK markers
+- 13 disposable cache directories outside the ignored `.venv` removed after validation
+
+The ignored `.venv` remains locally for the presentation. Staged-file and staged-secret checks are performed immediately before the final commit. The prior uncommitted credential incident remains an external rotation/revocation item for the owner.
