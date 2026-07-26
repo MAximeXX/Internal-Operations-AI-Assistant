@@ -16,7 +16,7 @@ Maintain a demonstrable Internal Operations AI Assistant with two guarded workfl
 - `app/templates/`, `app/static/`: minimal browser chat
 - `data/hr_policy.md`: sole company-policy source
 - `tests/unit/`, `tests/integration/`: offline automated verification
-- `docs/`: architecture/specification, clean-room/final validation, evaluator walkthrough/Q&A, presentation/backup materials, submission checklists, and Codex/development records
+- `docs/`: architecture/specification, clean-room/final validation, submission checklists, and the Codex development record
 - `SUBMISSION.md`: concise evaluator handoff and verified command summary
 
 ## Architecture boundaries

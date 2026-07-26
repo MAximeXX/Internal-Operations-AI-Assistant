@@ -92,7 +92,7 @@ The developer supplied the requirements, followed with a hardening prompt, and t
 Before submission, the candidate should personally:
 
 1. Review the policy wording, source excerpts, confirmation boundary, and every visible error.
-2. Run the presentation from [Demo guide](DEMO_GUIDE.md) using permitted credentials or the clearly labeled mock path.
+2. Run the browser workflow documented in `README.md` using permitted credentials or the clearly labeled mock path.
 3. Inspect `git diff`, `git log`, and the final commit.
 4. Confirm the previously exposed credential has been revoked/rotated outside the repository.
 5. Decide whether and where the repository may be published.
